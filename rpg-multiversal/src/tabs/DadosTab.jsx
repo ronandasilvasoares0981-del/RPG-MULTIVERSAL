@@ -19,7 +19,7 @@ export function RollResult({ r, onClose }) {
 }
 
 export default function DadosTab({ ctx }) {
-  const { char, setCol, canEdit, online, doRoll, last, rollTick } = ctx
+  const { char, setCol, canEdit, master, online, doRoll, last, rollTick } = ctx
   const d = char.data || {}
   const shortcuts = d.shortcuts || []
   const [expr, setExpr] = useState('1d20+Força')
@@ -73,7 +73,7 @@ export default function DadosTab({ ctx }) {
         <div className="chips">
           {ATTRS.map((a) => (
             <button key={a.key} className="btn small" disabled={!canEdit} onClick={() => go(attrExpr(a.key), a.label)}>
-              <img src={`/attrs/${a.group}.webp`} alt="" width="18" height="18" style={{ verticalAlign: 'middle' }} /> {a.label} ({d.attrs?.[a.key] ?? 0})
+              <img src={`/attrs/${a.group}.webp`} alt="" width="18" height="18" style={{ verticalAlign: 'middle' }} /> {a.label}{master ? ` (${d.attrs?.[a.key] ?? 0})` : ''}
             </button>
           ))}
         </div>
@@ -101,7 +101,7 @@ export default function DadosTab({ ctx }) {
               <span className="when">{fmtDate(r.created_at)}</span>
               <code>{r.expr}</code>
               {r.label && <em>{r.label}</em>}
-              <span className="muted small">{r.detail?.text || (r.detail?.dice ? `[${r.detail.dice.join(', ')}]` : '')}</span>
+              <span className="muted small">{(master ? r.detail?.text : r.detail?.text_public || r.detail?.text) || (r.detail?.dice ? `[${r.detail.dice.join(', ')}]` : '')}</span>
               <strong>{r.total}</strong>
               {r.detail?.crit && <em>{r.detail.crit === 'crit' ? 'crítico' : 'falha crítica'}</em>}
             </li>

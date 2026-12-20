@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { supabase } from '../supabase'
 import { ATTR_GROUPS, resizeImage } from '../lib'
+import AttrTiles from '../AttrTiles'
 import { Field, Num, Section } from '../ui'
 
 export default function FichaTab({ ctx }) {
@@ -63,17 +64,24 @@ export default function FichaTab({ ctx }) {
         <Field label="Elementos" value={m.elements} onChange={(v) => setM('elements', v)} locked={!master} lockNote placeholder="Ex.: Fogo, Luz" />
       </Section>
 
-      <Section title="Atributos">
-        <div className="grid three">
-          {ATTR_GROUPS.map((g) => (
-            <div key={g.title} className="attr-group">
-              <h4><img className="attr-ico" src={`/attrs/${g.icon}.webp`} alt="" /> {g.title}</h4>
-              {g.fields.map(([k, l]) => (
-                <Num key={k} label={l} value={attrs[k]} onChange={(v) => setA(k, v)} locked={!canEdit} />
-              ))}
-            </div>
-          ))}
-        </div>
+      <Section title="Substatus">
+        {master ? (
+          <div className="grid three">
+            {ATTR_GROUPS.map((g) => (
+              <div key={g.title} className="attr-group">
+                <h4><img className="attr-ico" src={`/attrs/${g.icon}.webp`} alt="" /> {g.title}</h4>
+                {g.fields.map(([k, l]) => (
+                  <Num key={k} label={l} value={attrs[k]} onChange={(v) => setA(k, v)} />
+                ))}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <>
+            <p className="muted small">Só o mestre define os valores dos substatus. Aqui aparece apenas o bônus (+) de buff que ele der a você.</p>
+            <AttrTiles ctx={ctx} />
+          </>
+        )}
       </Section>
     </div>
   )

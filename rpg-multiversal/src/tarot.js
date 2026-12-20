@@ -20,6 +20,7 @@ export const rarityRank = (id) => RARITIES.findIndex((r) => r.id === id)
 export const REWARD_KINDS = [
   { id: 'nada', label: 'Nada (azar)' },
   { id: 'item', label: 'Item' },
+  { id: 'moedas', label: 'Moedas' },
   { id: 'buff', label: 'Estado (BUFF/DEBUFF)' },
   { id: 'habilidade', label: 'Skill nova (magia, passiva ou estilo)' },
   { id: 'evolucao', label: 'Evolução de skill' },
@@ -58,6 +59,7 @@ export function cleanPayload(kind, payload) {
       .map((m) => ({ target: m.target, kind: m.kind === 'flat' ? 'flat' : 'pct', value: Number(m.value) || 0 }))
       .filter((m) => m.target && m.value !== 0)
   }
+  if (kind === 'moedas') pl.coins = Math.max(1, Math.floor(Number(pl.coins)) || 1)
   if (kind === 'habilidade') {
     pl.skill = ['magias', 'passivas', 'estilos'].includes(pl.skill) ? pl.skill : 'magias'
     pl.rank = RANKS.includes(pl.rank) ? pl.rank : 'F'
@@ -85,6 +87,7 @@ export function rewardSummary(r) {
 export function partDetail(kind, pl = {}) {
   if (kind === 'evolucao') return `Rank ${pl.from || 'F'} → ${pl.to || 'E'}`
   if (kind === 'item') return `×${pl.qty || 1}`
+  if (kind === 'moedas') return `+${pl.coins || 0} moedas`
   if (kind === 'habilidade') return `${skillKindLabel(pl.skill)} · Rank ${pl.rank || 'F'}`
   if (kind === 'buff') return [pl.type === 'debuff' ? 'DEBUFF' : 'BUFF', modLabel({ mods: pl.mods })].filter(Boolean).join(' · ')
   return ''

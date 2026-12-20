@@ -1,18 +1,20 @@
+import { useMemo } from 'react'
 import PhotoBox from '../PhotoBox'
 import { BARS, effectiveBars, modLabel } from '../bars'
 import { BarMeter } from '../BarUI'
 import { iconKey } from '../fxcatalog'
-import { attrExpr } from '../dice'
-import { ATTRS } from '../lib'
+import AttrTiles from '../AttrTiles'
+import { CoinBadge } from '../CoinBar'
+import { barcode } from './CartaoTab'
 import { Fx } from '../ui'
 
 export default function GeralTab({ ctx }) {
-  const { char, setCol, canEdit, master, effects, goto, doRoll } = ctx
+  const { char, setCol, canEdit, master, effects, goto } = ctx
   const d = char.data || {}
   const m = char.master_data || {}
-  const attrs = d.attrs || {}
   const adj = d.photoAdjust || []
   const ebars = effectiveBars(char.bars || {}, effects)
+  const code = useMemo(() => barcode(char.id), [char.id])
 
   const setPhoto = (i) => ({ src, adj: a }) => {
     if (i === 0) setCol('photo_url', src || null)
@@ -40,7 +42,8 @@ export default function GeralTab({ ctx }) {
           <PhotoBox src={d.photo2} adj={adj[1]} canEdit={canEdit} charId={char.id} label="Foto 2" onChange={setPhoto(1)} />
         </div>
         <div className="hero-info">
-          <span className="badge">Nv {m.level ?? 1} · Classe {m.class_level ?? 1}</span>
+          <span className="badge">Nv {m.level ?? 1} · Classe {m.class_level ?? 1}</span>{' '}
+          <CoinBadge coins={char.coins} />
           <h2>{d.name || 'Sem nome'}</h2>
           <p className="muted">{[d.race, d.class, d.place].filter(Boolean).join(' · ') || 'Preencha a aba Ficha'}</p>
           {(m.elements || m.blessing || m.curse) && (
@@ -69,21 +72,33 @@ export default function GeralTab({ ctx }) {
         ))}
       </div>
 
-      <div className="grid two">
+      <div className="grid two overview">
         <div className="panel stack tight">
           <h3>Sistema {!master && <small className="muted">(barras em %)</small>}</h3>
           {BARS.map((b) => <BarMeter key={b.key} def={b} bar={ebars[b.key]} compact pctOnly={!master} effects={effects} />)}
+          <h4 className="sub-title">Substatus <small className="muted">(toque para rolar 1d20)</small></h4>
+          <AttrTiles ctx={ctx} />
+          {!master && <small className="muted">Os valores são definidos pelo mestre; aqui aparece só o bônus (+) de buff.</small>}
         </div>
         <div className="panel stack tight">
-          <h3>Atributos <small className="muted">(toque para rolar 1d20)</small></h3>
-          <div className="attr-compact">
-            {ATTRS.map((a) => (
-              <button type="button" key={a.key} className="attr-pill" disabled={!canEdit} onClick={() => doRoll(attrExpr(a.key), a.label)} title={`Rolar 1d20 + ${a.label}`}>
-                <img className="attr-ico" src={`/attrs/${a.group}.webp`} alt="" width="34" height="34" />
-                <span>{a.label}</span><strong>{attrs[a.key] ?? 0}</strong><em>🎲</em>
-              </button>
-            ))}
+          <h3>Cartão</h3>
+          <div className="idmini" role="button" tabIndex={0} onClick={() => goto('cartao')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goto('cartao') } }} aria-label="Abrir o cartão do personagem">
+            <div className="idmini-banner">{d.card_title || 'RPG Multiversal'}</div>
+            <div className="idmini-body">
+              <div className="idmini-photo">
+                {char.photo_url ? <img src={char.photo_url} alt="" /> : <span aria-hidden="true">🛡</span>}
+              </div>
+              <div className="idmini-info">
+                <strong>{d.name || 'Sem nome'}</strong>
+                <span className="idmini-rank">{[d.race, d.class].filter(Boolean).join(' · ') || '—'}</span>
+                <small>Player: {d.player_name || '—'}</small>
+                <small>Local: {d.place || '—'}</small>
+                <small>Moedas: {char.coins ?? 0}</small>
+              </div>
+            </div>
+            <div className="barcode">{code.map((w, i) => <i key={i} style={{ width: w * 2 }} />)}</div>
           </div>
+          <small className="muted">Toque no cartão para exportar PNG/PDF.</small>
         </div>
       </div>
     </div>

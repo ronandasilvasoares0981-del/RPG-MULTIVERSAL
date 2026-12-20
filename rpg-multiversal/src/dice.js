@@ -78,7 +78,7 @@ export function roll(expr, attrs = {}, rng = Math.random) {
   return { expression: String(expr).trim(), total, parts, crit }
 }
 
-export function formatRoll(r) {
+export function formatRoll(r, hideAttr = false) {
   const body = r.parts
     .map((p, i) => {
       const sign = p.sign < 0 ? '- ' : i === 0 ? '' : '+ '
@@ -86,7 +86,7 @@ export function formatRoll(r) {
         const dropped = p.kept.length !== p.rolls.length ? ` → ${p.kept.join(', ')}` : ''
         return `${sign}${p.label} [${p.rolls.join(', ')}${dropped}]`
       }
-      return `${sign}${p.label}${p.kind === 'attr' ? ` (${p.subtotal})` : ''}`
+      return `${sign}${p.label}${p.kind === 'attr' && !hideAttr ? ` (${p.subtotal})` : ''}`
     })
     .join(' ')
   return `${body} = ${r.total}`

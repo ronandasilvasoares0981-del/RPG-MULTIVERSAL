@@ -1,12 +1,18 @@
 import { useState } from 'react'
 import { supabase } from '../supabase'
-import { BARS, effectiveBars, effectMods, modLabel } from '../bars'
+import CoinBar from '../CoinBar'
+import { ATTR_TARGETS, BARS, effectiveBars, effectMods, modLabel, targetLabel } from '../bars'
 import { EFFECT_CATALOG, iconKey } from '../fxcatalog'
 import { BarControl, BarMeter } from '../BarUI'
 import ModsEditor from '../ModsEditor'
 import { Empty, Fx, Section } from '../ui'
 
 const blank = { kind: 'debuff', icon: '', name: '', description: '', duration: '', mods: [] }
+const BONUS_ICON = {
+  forca: 'buff/buff-forca', defesa: 'buff/buff-defesa', velocidade: 'buff/buff-agilidade', inteligencia: 'buff/buff-mental',
+  sabedoria: 'buff/buff-mental', pontaria: 'buff/dano-projetil-mais', furtividade: 'buff/furtividade', concentracao: 'buff/concentrado'
+}
+const blankBonus = { target: 'forca', value: '', name: '', duration: '' }
 
 export default function SistemaTab({ ctx }) {
   const { char, setCol, master, effects, reloadLists } = ctx
@@ -14,6 +20,8 @@ export default function SistemaTab({ ctx }) {
   const ebars = effectiveBars(bars, effects)
   const [fx, setFx] = useState(blank)
   const [err, setErr] = useState('')
+  const [bn, setBn] = useState(blankBonus)
+  const [errB, setErrB] = useState('')
 
   const setBar = (k) => (bar) => setCol('bars', (cur) => ({ ...cur, [k]: bar }))
 
@@ -35,6 +43,26 @@ export default function SistemaTab({ ctx }) {
     setErr('')
     reloadLists()
   }
+  // bônus de substatus = um estado (BUFF) com mods [{target, kind:'flat', value}] — só o mestre cria/remove (RLS de effects)
+  const addBonus = async (e) => {
+    e.preventDefault()
+    const v = Math.trunc(Number(bn.value))
+    if (!v) return setErrB('Informe o bônus em pontos (ex.: 2, ou -1 para penalidade).')
+    const label = targetLabel(bn.target)
+    const { error } = await supabase.from('effects').insert({
+      character_id: char.id,
+      kind: v > 0 ? 'buff' : 'debuff',
+      icon: v > 0 ? BONUS_ICON[bn.target] : 'debuff/fraqueza',
+      name: bn.name.trim() || `${v > 0 ? 'Bônus' : 'Penalidade'} de ${label}`,
+      description: '',
+      duration: bn.duration,
+      mods: [{ target: bn.target, kind: 'flat', value: v }]
+    })
+    if (error) return setErrB(error.message)
+    setBn({ ...blankBonus, target: bn.target })
+    setErrB('')
+    reloadLists()
+  }
   const remove = async (id) => {
     await supabase.from('effects').delete().eq('id', id)
     reloadLists()
@@ -42,6 +70,7 @@ export default function SistemaTab({ ctx }) {
 
   return (
     <div className="stack">
+      <CoinBar ctx={ctx} />
       {master ? (
         <div className="grid two">
           {BARS.map((b) => (
@@ -58,6 +87,32 @@ export default function SistemaTab({ ctx }) {
           <div className="grid two">
             {BARS.map((b) => <BarMeter key={b.key} def={b} bar={ebars[b.key]} pctOnly effects={effects} />)}
           </div>
+        </Section>
+      )}
+
+      {master && (
+        <Section title="Bônus de substatus">
+          <p className="muted small">O player não vê os valores dos substatus, só o bônus (+) que você der aqui. Remova o estado em “Estado atual” para tirar o bônus.</p>
+          <form className="add-form" onSubmit={addBonus}>
+            <div className="grid two">
+              <label className="field"><span>Substatus</span>
+                <select value={bn.target} onChange={(e) => setBn({ ...bn, target: e.target.value })}>
+                  {ATTR_TARGETS.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+                </select>
+              </label>
+              <label className="field"><span>Bônus (pontos)</span>
+                <input type="number" step="1" value={bn.value} onChange={(e) => setBn({ ...bn, value: e.target.value })} placeholder="+2" />
+              </label>
+              <label className="field"><span>Nome (opcional)</span>
+                <input value={bn.name} onChange={(e) => setBn({ ...bn, name: e.target.value })} placeholder="Bênção da Força" />
+              </label>
+              <label className="field"><span>Duração (opcional)</span>
+                <input value={bn.duration} onChange={(e) => setBn({ ...bn, duration: e.target.value })} placeholder="3 turnos" />
+              </label>
+            </div>
+            {errB && <p className="notice">{errB}</p>}
+            <button className="btn primary" type="submit">Dar bônus</button>
+          </form>
         </Section>
       )}
 
@@ -119,7 +174,7 @@ export default function SistemaTab({ ctx }) {
               </label>
             </div>
             <datalist id="fx-presets">{EFFECT_CATALOG.map(([id, name]) => <option key={id} value={name} />)}</datalist>
-            <label className="field"><span>Barras afetadas (opcional) — muda o máximo; use − para diminuir</span></label>
+            <label className="field"><span>Afeta (opcional) — barras mudam o máximo; substatus recebem bônus em pontos. Use − para diminuir</span></label>
             <ModsEditor value={fx.mods} onChange={(mods) => setFx({ ...fx, mods })} />
             <p className="muted small">Dica: o nome do estado muda a imagem das barras (Veneno, Queimadura, Terror, Sono…). Desespero, Terror ou Pavor escondem a % das barras do player.</p>
             {err && <p className="notice">{err}</p>}

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { Field, Section } from '../ui'
 
-function barcode(seed) {
+export function barcode(seed) {
   let h = 0
   for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0
   const bars = []
@@ -66,6 +66,7 @@ export default function CartaoTab({ ctx }) {
               <div><span>Level</span><b>{char.master_data?.level ?? 1} / Classe {char.master_data?.class_level ?? 1}</b></div>
               <div><span>Idade</span><b>{d.age || '—'}</b></div>
               <div><span>Local</span><b>{d.place || '—'}</b></div>
+              <div><span>Moedas</span><b>{char.coins ?? 0}</b></div>
             </div>
             <div className="barcode">{bars.map((w, i) => <i key={i} style={{ width: w * 2 }} />)}</div>
           </div>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabase'
 import { fmtDate } from '../lib'
+import { CoinBadge } from '../CoinBar'
 import { Empty, Modal } from '../ui'
 import {
   HIDDEN_ODDS, HIGH_RARITIES, MAX_SPINS, PART_KINDS, RARITIES, allNotes, clampSpins, fmtChance, guaranteedText,
@@ -9,7 +10,7 @@ import {
 
 const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
-export function TarotFace({ card, spins, onClick, disabled, label }) {
+export function TarotFace({ card, spins, price, onClick, disabled, label }) {
   return (
     <button type="button" className="tarot" onClick={onClick} disabled={disabled} aria-label={label || card.name}>
       <div className="tarot-art" style={card.image ? { backgroundImage: `url(${card.image})` } : undefined}>
@@ -18,7 +19,9 @@ export function TarotFace({ card, spins, onClick, disabled, label }) {
       <div className="tarot-info">
         <small>{roman(card.position)}</small>
         <strong>{card.name}</strong>
-        <span className="chip">🎴 {spins} giro{spins === 1 ? '' : 's'}</span>
+        {price != null
+          ? <span className="chip">{price > 0 ? `${price} moeda${price === 1 ? '' : 's'}` : 'Grátis'} / giro</span>
+          : <span className="chip">🎴 {spins} giro{spins === 1 ? '' : 's'}</span>}
       </div>
     </button>
   )
@@ -121,20 +124,16 @@ function MultiResult({ res, onClose }) {
   )
 }
 
-function SpinModal({ draw, charId, busy, onClose, onPlay }) {
-  const card = draw.cards || {}
+function OddsBox({ cardId, charId, spins }) {
   const [info, setInfo] = useState(null)
   useEffect(() => {
     let off = false
-    supabase.rpc('card_odds', { p_card: draw.card_id, p_char: charId }).then(({ data }) => { if (!off) setInfo(data || { odds: [], pity: null }) })
+    supabase.rpc('card_odds', { p_card: cardId, p_char: charId }).then(({ data }) => { if (!off) setInfo(data || { odds: [], pity: null }) })
     return () => { off = true }
-  }, [draw.card_id, charId])
+  }, [cardId, charId])
   const odds = info?.odds
   return (
-    <Modal onClose={onClose}>
-      <h3>Sortear nesta carta?</h3>
-      <p><strong>{roman(card.position)} · {card.name}</strong> — o mestre liberou <strong>{draw.spins} giro{draw.spins === 1 ? '' : 's'}</strong>. O resultado é sorteado no servidor e não dá para desfazer.</p>
-      {card.description && <p className="muted">{card.description}</p>}
+    <>
       <details className="odds-box">
         <summary>Chances desta carta (por raridade)</summary>
         {odds == null ? <p className="muted">Carregando…</p> : odds.length ? (
@@ -148,14 +147,52 @@ function SpinModal({ draw, charId, busy, onClose, onPlay }) {
                 </li>
               ))}
             </ul>
-            <p className="muted small">Cada giro é independente. Quais recompensas existem em cada raridade é segredo. A chance das raridades ??? é desconhecida.{draw.spins === 10 ? ' Com 10 giros, pelo menos 1 é Épico (ou melhor).' : ''}</p>
+            <p className="muted small">Cada giro é independente. Quais recompensas existem em cada raridade é segredo. A chance das raridades ??? é desconhecida.{spins === 10 ? ' Com 10 giros, pelo menos 1 é Épico (ou melhor).' : ''}</p>
           </>
         ) : <p className="muted">Sem informação de chances.</p>}
       </details>
       <PityLine pity={info?.pity} />
+    </>
+  )
+}
+
+function SpinModal({ draw, charId, busy, onClose, onPlay }) {
+  const card = draw.cards || {}
+  return (
+    <Modal onClose={onClose}>
+      <h3>Sortear nesta carta?</h3>
+      <p><strong>{roman(card.position)} · {card.name}</strong> — o mestre liberou <strong>{draw.spins} giro{draw.spins === 1 ? '' : 's'}</strong>. O resultado é sorteado no servidor e não dá para desfazer.</p>
+      {card.description && <p className="muted">{card.description}</p>}
+      <OddsBox cardId={draw.card_id} charId={charId} spins={draw.spins} />
       <div className="row end wrap">
         <button className="btn" onClick={onClose}>Cancelar</button>
         <button className="btn primary" disabled={busy} onClick={onPlay}>{busy ? 'Sorteando…' : `Sortear ${draw.spins}x`}</button>
+      </div>
+    </Modal>
+  )
+}
+
+// aposta: o player paga (preço x giros) e o servidor cobra e sorteia na mesma operação
+function BetModal({ card, charId, coins, busy, onClose, onPlay }) {
+  const [spins, setSpins] = useState(1)
+  const n = clampSpins(spins)
+  const cost = (card.price || 0) * n
+  const poor = coins < cost
+  return (
+    <Modal onClose={onClose}>
+      <h3>Apostar nesta carta?</h3>
+      <p><strong>{roman(card.position)} · {card.name}</strong> — {card.price > 0 ? `${card.price} moeda${card.price === 1 ? '' : 's'} por giro` : 'grátis'}. O resultado é sorteado no servidor e não dá para desfazer.</p>
+      {card.description && <p className="muted">{card.description}</p>}
+      <label className="spin-box">
+        <strong>Giros: <span className="chip big">{n}x</span></strong>
+        <input type="range" min="1" max={MAX_SPINS} value={n} onChange={(e) => setSpins(clampSpins(e.target.value))} className="spin-range" aria-label="Quantidade de giros" />
+      </label>
+      <OddsBox cardId={card.id} charId={charId} spins={n} />
+      <p className="bet-cost">Custo <CoinBadge coins={cost} /> · seu saldo <CoinBadge coins={coins} /></p>
+      {poor && <p className="notice">Moedas insuficientes para {n} giro{n === 1 ? '' : 's'}.</p>}
+      <div className="row end wrap">
+        <button className="btn" onClick={onClose}>Cancelar</button>
+        <button className="btn primary" disabled={busy || poor} onClick={() => onPlay(card, n)}>{busy ? 'Sorteando…' : cost > 0 ? `Apostar ${cost}` : `Sortear ${n}x`}</button>
       </div>
     </Modal>
   )
@@ -199,6 +236,8 @@ export default function CartasTab({ ctx }) {
   const [log, setLog] = useState([])
   const [err, setErr] = useState('')
   const [tick, setTick] = useState(0)
+  const [forSale, setForSale] = useState([])
+  const [betCard, setBetCard] = useState(null)
 
   useEffect(() => {
     if (!master) return
@@ -208,6 +247,10 @@ export default function CartasTab({ ctx }) {
       if (list[0]) setPick((p) => p || list[0].id)
     })
   }, [master])
+
+  useEffect(() => {
+    supabase.rpc('cards_for_bet', { p_char: char.id }).then(({ data }) => setForSale(Array.isArray(data) ? data : []))
+  }, [char.id, tick])
 
   useEffect(() => {
     if (view !== 'historico') return
@@ -239,20 +282,41 @@ export default function CartasTab({ ctx }) {
     await reload()
   }
 
+  const bet = async (card, n) => {
+    setBusy(true)
+    setErr('')
+    const { data, error } = await supabase.rpc('bet_card', { p_char: char.id, p_card: card.id, p_spins: n })
+    setBusy(false)
+    setBetCard(null)
+    if (error) return setErr(error.message)
+    setResult(data)
+    setTick((x) => x + 1)
+    await reload()
+  }
+
   const liberados = draws.filter((d) => d.status === 'liberado')
 
   return (
     <div className="stack">
       {err && <p className="notice">{err}</p>}
       <div className="row seg" role="group" aria-label="Cartas">
-        {[['sorteios', 'Sorteios'], ['grimorio', 'Grimório'], ['historico', 'Histórico']].map(([k, l]) => (
+        {[['sorteios', 'Cartas'], ['grimorio', 'Grimório'], ['historico', 'Apostas e sorteios']].map(([k, l]) => (
           <button key={k} className={'btn small' + (view === k ? ' primary' : '')} onClick={() => setView(k)}>{l}</button>
         ))}
       </div>
 
       {view === 'sorteios' && (
         <>
-          <h4>Sorteios liberados</h4>
+          <h4>Cartas à venda</h4>
+          {forSale.length === 0 && <Empty>Nenhuma carta à venda agora. O mestre define o preço de cada carta.</Empty>}
+          <div className="tarot-grid">
+            {forSale.map((c) => (
+              <div key={c.id} className="tarot-wrap">
+                <TarotFace card={c} price={c.price} disabled={!canEdit} onClick={() => setBetCard(c)} label={`Apostar na carta ${c.name}`} />
+              </div>
+            ))}
+          </div>
+          <h4>Sorteios liberados pelo mestre</h4>
           {liberados.length === 0 && <Empty>Nenhum sorteio liberado. O mestre libera quando for a hora.</Empty>}
           <div className="tarot-grid">
             {liberados.map((d) => (
@@ -299,6 +363,7 @@ export default function CartasTab({ ctx }) {
         )
       )}
 
+      {betCard && <BetModal card={betCard} charId={char.id} coins={char.coins || 0} busy={busy} onClose={() => setBetCard(null)} onPlay={bet} />}
       {open && <SpinModal draw={open} charId={char.id} busy={busy} onClose={() => setOpen(null)} onPlay={play} />}
       {result && ((result.rewards || []).length > 1 ? <MultiResult res={result} onClose={() => setResult(null)} /> : <DrawResult res={result} onClose={() => setResult(null)} />)}
     </div>

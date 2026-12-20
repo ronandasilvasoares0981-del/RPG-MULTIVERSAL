@@ -7,6 +7,7 @@ import Sheet from './Sheet'
 import MasterPanel from './MasterPanel'
 import Party from './Party'
 import ReadOnly from './ReadOnly'
+import AtlasPage from './atlas/AtlasPage'
 
 function useHash() {
   const [h, setH] = useState(location.hash.slice(1) || '/')
@@ -64,6 +65,7 @@ export default function App() {
   const parts = hash.split('/').filter(Boolean)
   let page
   if (parts[0] === 'ficha' && parts[1]) page = <Sheet key={parts[1]} id={parts[1]} profile={profile} online={online} />
+  else if (parts[0] === 'mapa') page = <AtlasPage world={parts[1]} node={parts[2]} />
   else if (parts[0] === 'party') page = <Party profile={profile} online={online} />
   else if (parts[0] === 'mestre' && isMaster) page = <MasterPanel profile={profile} online={online} />
   else page = <Dashboard profile={profile} online={online} />
@@ -74,6 +76,7 @@ export default function App() {
         <a href="#/" className="brand">⚔ RPG Multiversal</a>
         <nav>
           <a href="#/" className={parts.length === 0 || parts[0] === 'ficha' ? 'on' : ''}>Fichas</a>
+          <a href="#/mapa" className={parts[0] === 'mapa' ? 'on' : ''}>Mapa</a>
           <a href="#/party" className={parts[0] === 'party' ? 'on' : ''}>Party</a>
           {isMaster && <a href="#/mestre" className={parts[0] === 'mestre' ? 'on' : ''}>Mestre</a>}
         </nav>

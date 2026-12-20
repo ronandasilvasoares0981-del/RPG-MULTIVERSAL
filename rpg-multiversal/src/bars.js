@@ -1,5 +1,6 @@
 // Sistema de barras (Vida, Sanidade, Stamina) — mesma lógica do RPG de espaço.
 import { EFFECT_CATALOG, effectIcon, iconKey } from './fxcatalog'
+import { ATTRS } from './lib'
 
 export const BARS = [
   { key: 'vida', label: 'Vida', img: 'sangue', tone: 'blood' },
@@ -12,16 +13,39 @@ const clamp = (n, a, b) => Math.min(b, Math.max(a, n))
 const fold = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const typ = (e) => e?.kind || e?.type
 
-// ---------- efeitos que alteram o máximo das barras ----------
+// ---------- efeitos que alteram o máximo das barras ou dão bônus nos substatus ----------
 export const MOD_TARGETS = BARS.map((b) => ({ key: b.key, label: b.label }))
+export const ATTR_TARGETS = ATTRS.map((a) => ({ key: a.key, label: a.label }))
 const TARGET_KEYS = MOD_TARGETS.map((t) => t.key)
-export const targetLabel = (k) => MOD_TARGETS.find((t) => t.key === k)?.label || k
+const ATTR_KEYS = ATTR_TARGETS.map((t) => t.key)
+export const isAttrTarget = (k) => ATTR_KEYS.includes(k)
+export const targetLabel = (k) => [...MOD_TARGETS, ...ATTR_TARGETS].find((t) => t.key === k)?.label || k
+// substatus só recebem pontos (bônus fixo); barras aceitam % ou pontos
 export const effectMods = (e) =>
   (Array.isArray(e?.mods) ? e.mods : [])
-    .map((m) => ({ target: m?.target, kind: m?.kind === 'flat' ? 'flat' : 'pct', value: Number(m?.value) || 0 }))
-    .filter((m) => TARGET_KEYS.includes(m.target) && m.value !== 0)
-export const fmtMod = (m) => `${m.value > 0 ? '+' : '−'}${Math.abs(m.value)}${m.kind === 'flat' ? ' pts' : '%'} ${targetLabel(m.target)}`
+    .map((m) => ({ target: m?.target, kind: isAttrTarget(m?.target) || m?.kind === 'flat' ? 'flat' : 'pct', value: Number(m?.value) || 0 }))
+    .filter((m) => (TARGET_KEYS.includes(m.target) || isAttrTarget(m.target)) && m.value !== 0)
+export const fmtMod = (m) =>
+  isAttrTarget(m.target)
+    ? `${m.value > 0 ? '+' : '−'}${Math.abs(m.value)} ${targetLabel(m.target)}`
+    : `${m.value > 0 ? '+' : '−'}${Math.abs(m.value)}${m.kind === 'flat' ? ' pts' : '%'} ${targetLabel(m.target)}`
 export const modLabel = (e) => effectMods(e).map(fmtMod).join(', ')
+
+/** Bônus ativo por substatus, vindo dos estados: { forca: 2, ... } (só o mestre cria/remove estados). */
+export const attrBonus = (effects) => {
+  const out = {}
+  ;(effects || []).forEach((e) =>
+    effectMods(e).forEach((m) => { if (isAttrTarget(m.target)) out[m.target] = (out[m.target] || 0) + m.value })
+  )
+  return out
+}
+/** Substatus base + bônus (usado nas rolagens). */
+export const effectiveAttrs = (attrs, effects) => {
+  const b = attrBonus(effects)
+  const out = { ...(attrs || {}) }
+  Object.keys(b).forEach((k) => { out[k] = (Number(out[k]) || 0) + b[k] })
+  return out
+}
 
 const applyMods = (base, effects, target) => {
   let pct = 0

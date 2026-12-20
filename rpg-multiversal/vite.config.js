@@ -24,6 +24,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,jpg,svg,webp}'],
+        globIgnores: ['atlas/**'], // 4,7 MB de mapas: só baixam quando alguém abre o Mapa
+        runtimeCaching: [{ urlPattern: ({ url }) => url.pathname.startsWith('/atlas/'), handler: 'CacheFirst', options: { cacheName: 'atlas', expiration: { maxEntries: 30 } } }],
         navigateFallback: 'index.html',
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024
       }

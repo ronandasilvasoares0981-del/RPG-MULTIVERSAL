@@ -9,11 +9,14 @@ const rankSel = (v, on) => (
   <select value={v} onChange={(e) => on(e.target.value)} style={{ width: 70 }}>{RANKS.map((r) => <option key={r}>{r}</option>)}</select>
 )
 
-function PayloadFields({ kind, payload, onChange }) {
+export function PayloadFields({ kind, payload, onChange }) {
   const pl = payload || {}
   const set = (k, v) => onChange({ ...pl, [k]: v })
   if (kind === 'item') {
     return <label className="inline">Quantidade <input type="number" min="1" style={{ width: 80 }} value={pl.qty ?? 1} onChange={(e) => set('qty', e.target.value)} /></label>
+  }
+  if (kind === 'moedas') {
+    return <label className="inline">Moedas <input type="number" min="1" style={{ width: 90 }} value={pl.coins ?? 1} onChange={(e) => set('coins', e.target.value)} /></label>
   }
   if (kind === 'buff') {
     const t = pl.type === 'debuff' ? 'debuff' : 'buff'
@@ -28,7 +31,7 @@ function PayloadFields({ kind, payload, onChange }) {
         </div>
         <IconPicker kind={t} value={pl.icon || ''} onChange={(v) => set('icon', v)} />
         <span className="muted small">Barras afetadas (muda o máximo; use − para diminuir). Estados de carta não acumulam: raridade maior substitui.</span>
-        <ModsEditor value={pl.mods || []} onChange={(m) => set('mods', m)} />
+        <ModsEditor value={pl.mods || []} onChange={(m) => set('mods', m)} allowAttrs={false} />
       </div>
     )
   }
@@ -104,7 +107,7 @@ function RewardRow({ r, chance, onChange, onRemove }) {
   )
 }
 
-const newCard = (pos) => ({ name: '', description: '', image: '', position: pos, active: true, pity_lendario: 100, pity_mitico: 0, pity_visivel: true })
+const newCard = (pos) => ({ name: '', description: '', image: '', position: pos, active: true, price: null, pity_lendario: 100, pity_mitico: 0, pity_visivel: true })
 const newReward = () => ({ kind: 'nada', rarity: 'comum', weight: 60, name: 'Nada acontece', description: '', payload: {} })
 
 export default function CardEditor() {
@@ -142,6 +145,7 @@ export default function CardEditor() {
         image: card.image || '',
         position: Math.max(1, Number(card.position) || 1),
         active: !!card.active,
+        price: card.price === '' || card.price == null ? null : Math.max(0, Math.floor(Number(card.price)) || 0),
         pity_lendario: Math.max(0, Math.floor(Number(card.pity_lendario) || 0)),
         pity_mitico: Math.max(0, Math.floor(Number(card.pity_mitico) || 0)),
         pity_visivel: !!card.pity_visivel
@@ -192,6 +196,8 @@ export default function CardEditor() {
             <input placeholder="Nome da carta" value={card.name} onChange={(e) => setCard({ name: e.target.value })} />
             <label className="inline"><input type="checkbox" checked={card.active} onChange={(e) => setCard({ active: e.target.checked })} style={{ width: 'auto' }} /> ativa</label>
           </div>
+          <label className="inline">Preço por giro <input type="number" min="0" style={{ width: 100 }} placeholder="vazio" value={card.price ?? ''} onChange={(e) => setCard({ price: e.target.value })} /> moedas
+            <span className="muted small"> (vazio = só o mestre libera · 0 = grátis)</span></label>
           <textarea rows={2} placeholder="Descrição" value={card.description || ''} onChange={(e) => setCard({ description: e.target.value })} />
           <input placeholder="URL da arte da carta (opcional)" value={card.image || ''} onChange={(e) => setCard({ image: e.target.value })} />
 
@@ -235,7 +241,7 @@ export default function CardEditor() {
               <b>{c.name}</b>{!c.active && <span className="badge warn">inativa</span>}
               <div className="muted small">
                 {rs.length} recompensa(s) · {[...new Set(rs.map((x) => rewardSummary(x)))].join(', ') || 'vazia'}
-                {c.pity_lendario > 0 ? ` · garantia Lendário ${c.pity_lendario}` : ''}{c.pity_mitico > 0 ? ` · Mítico ${c.pity_mitico}` : ''}
+                {c.price != null ? ` · ${c.price} moeda${c.price === 1 ? '' : 's'}/giro` : ' · só liberada pelo mestre'}{c.pity_lendario > 0 ? ` · garantia Lendário ${c.pity_lendario}` : ''}{c.pity_mitico > 0 ? ` · Mítico ${c.pity_mitico}` : ''}
               </div>
             </div>
             <div className="col">

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
 import { ATTR_GROUPS } from './lib'
-import { BARS, modLabel } from './bars'
+import { BARS, attrBonus, modLabel } from './bars'
 import { BarMeter } from './BarUI'
 import { Fx } from './ui'
 
@@ -44,14 +44,21 @@ export default function ReadOnly({ token }) {
           </section>
         )}
 
-        <section className="panel grid three">
-          {ATTR_GROUPS.map((g) => (
-            <div key={g.title} className="attr-group">
-              <h4><img className="attr-ico" src={`/attrs/${g.icon}.webp`} alt="" /> {g.title}</h4>
-              {g.fields.map(([k, l]) => <div key={k} className="row between"><span>{l}</span><b>{d.attrs?.[k] ?? 0}</b></div>)}
-            </div>
-          ))}
-        </section>
+        {Object.keys(attrBonus(c.effects)).length > 0 && (
+          <section className="panel grid three">
+            {ATTR_GROUPS.map((g) => {
+              const bonus = attrBonus(c.effects)
+              const rows = g.fields.filter(([k]) => bonus[k])
+              if (!rows.length) return null
+              return (
+                <div key={g.title} className="attr-group">
+                  <h4><img className="attr-ico" src={`/attrs/${g.icon}.webp`} alt="" /> {g.title}</h4>
+                  {rows.map(([k, l]) => <div key={k} className="row between"><span>{l}</span><b className={bonus[k] > 0 ? 'bonus-up' : 'bonus-down'}>{bonus[k] > 0 ? '+' : '−'}{Math.abs(bonus[k])}</b></div>)}
+                </div>
+              )
+            })}
+          </section>
+        )}
 
         {(c.effects || []).length > 0 && (
           <section className="panel">

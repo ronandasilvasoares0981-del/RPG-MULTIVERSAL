@@ -4,6 +4,7 @@ import { charName, defaultData, uid } from './lib'
 import { Empty, Modal, Section } from './ui'
 import { BARS, adjustBar } from './bars'
 import CardEditor from './CardEditor'
+import MasterShop from './MasterShop'
 
 /* ---------- Fichas ---------- */
 function Fichas({ profile }) {
@@ -258,7 +259,7 @@ export default function MasterPanel({ profile, online }) {
     <div>
       <h2>Painel do Mestre</h2>
       <div className="tabs">
-        {[['fichas', 'Fichas'], ['combate', 'Combate'], ['rolagens', 'Dados'], ['cartas', 'Cartas'], ['contas', 'Contas']].map(([k, l]) => (
+        {[['fichas', 'Fichas'], ['combate', 'Combate'], ['rolagens', 'Dados'], ['cartas', 'Cartas'], ['loja', 'Loja'], ['contas', 'Contas']].map(([k, l]) => (
           <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>
@@ -266,6 +267,7 @@ export default function MasterPanel({ profile, online }) {
       {tab === 'rolagens' && <Rolagens />}
       {tab === 'combate' && <Combate profile={profile} />}
       {tab === 'cartas' && <CardEditor />}
+      {tab === 'loja' && <MasterShop />}
       {tab === 'contas' && <Jogadores profile={profile} />}
     </div>
   )

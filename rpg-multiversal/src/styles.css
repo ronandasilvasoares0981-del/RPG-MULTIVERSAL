@@ -216,7 +216,9 @@ label.check { display: flex; gap: 8px; align-items: center; padding: 6px 0; }
 .bar2-veil { display: grid; place-items: center; font-size: 1.8rem; color: var(--muted); background: repeating-linear-gradient(45deg, rgba(255,255,255,.05) 0 6px, transparent 6px 12px), rgba(0,0,0,.35); }
 .bar-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
 .steps { display: flex; flex-wrap: wrap; gap: 6px; }
-.mini { display: flex; flex-direction: column; gap: 3px; flex: 1; font-size: 0.75rem; color: var(--muted); }
+.mini { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; font-size: 0.75rem; color: var(--muted); }
+/* sem isto o input (width:auto de .row) impõe ~170px e o campo vaza do cartão */
+.mini input { width: 100%; min-width: 0; }
 
 /* ===== Estados (chips e seletor de ícones) ===== */
 .fxchips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -413,3 +415,134 @@ label.check { display: flex; gap: 8px; align-items: center; padding: 6px 0; }
   .caminho-card { transition: none; }
   .caminho-card:hover, .caminho-card:active { transform: none; }
 }
+
+/* ---------- Substatus (Físico, Mental, Foco) ---------- */
+.attr-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+.attr-tile { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); }
+.attr-tile h4 { margin: 0 0 2px; display: flex; align-items: center; gap: 6px; }
+.attr-row {
+  display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 8px; font: inherit; color: var(--text); text-align: left;
+  background: rgba(0, 0, 0, 0.28); border: 1px solid var(--line); border-radius: 10px; cursor: pointer;
+}
+.attr-row:disabled { cursor: default; opacity: 0.85; }
+.attr-row:hover:not(:disabled) { border-color: var(--gold); }
+.attr-row span { flex: 1; min-width: 0; font-size: 0.82rem; color: var(--muted); }
+.attr-row strong { color: var(--gold); font-size: 1.05rem; }
+.attr-row em { font-style: normal; font-weight: 700; font-size: 0.8rem; padding: 1px 7px; border-radius: 999px; border: 1px solid; }
+.attr-row em.buff { color: #9af0c8; border-color: rgba(61, 220, 151, 0.55); background: rgba(61, 220, 151, 0.12); }
+.attr-row em.debuff { color: #ffb0b8; border-color: rgba(255, 77, 94, 0.55); background: rgba(255, 77, 94, 0.12); }
+.attr-row i { font-style: normal; font-size: 0.8rem; opacity: 0.8; }
+.bonus-up { color: #9af0c8; } .bonus-down { color: #ffb0b8; }
+.sub-title { margin: 10px 0 0; }
+
+/* ---------- Visão geral: prévia do cartão ---------- */
+.idmini { display: flex; flex-direction: column; gap: 10px; padding: 0 0 12px; border: 1px solid var(--line); border-radius: 12px; background: #0d0810; cursor: pointer; overflow: hidden; }
+.idmini:hover, .idmini:focus-visible { border-color: var(--gold); outline: none; }
+.idmini-banner { padding: 6px 12px; text-align: center; font-size: 0.85rem; letter-spacing: 0.04em; color: var(--gold); background: rgba(217, 164, 65, 0.12); border-bottom: 1px solid var(--line); }
+.idmini-body { display: flex; gap: 12px; padding: 0 12px; align-items: stretch; }
+.idmini-photo { flex: 0 0 38%; max-width: 150px; aspect-ratio: 7 / 10; border: 3px solid #c8454b; border-radius: 8px; overflow: hidden; background: #130d14; display: grid; place-items: center; font-size: 2.4rem; }
+.idmini-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.idmini-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; justify-content: center; }
+.idmini-info strong { font-size: 1.2rem; color: var(--gold); overflow-wrap: anywhere; }
+.idmini-rank { align-self: flex-start; padding: 2px 10px; border: 1px solid var(--gold); border-radius: 6px; font-size: 0.78rem; }
+.idmini-info small { color: var(--muted); }
+.idmini .barcode { margin: 0 12px; }
+
+/* ---------- Moedas, Loja e apostas ---------- */
+.coin-badge { display: inline-flex; align-items: center; gap: 7px; padding: 3px 12px; border: 1px solid var(--gold); border-radius: 999px; color: var(--gold); background: rgba(217, 164, 65, 0.1); font-weight: 600; font-size: 0.9rem; white-space: nowrap; }
+.coin-dot { width: 13px; height: 13px; border-radius: 50%; display: inline-block; background: radial-gradient(circle at 35% 30%, #fff1b8, #e9b949 55%, #8a5a14); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35); }
+.coinbar { padding: 10px 12px; }
+.bet-cost { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+.notice.good { border-color: rgba(61, 220, 151, 0.5); color: #9af0c8; }
+.shop-list, .master-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.shop-list { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
+.shop-item { display: flex; gap: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); }
+.shop-art { flex: 0 0 76px; height: 76px; border-radius: 10px; border: 1px solid var(--line); background: #130d14 center / cover no-repeat; display: grid; place-items: center; font-size: 1.8rem; }
+.shop-body { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.shop-body strong { color: var(--gold); overflow-wrap: anywhere; }
+.shop-body p { margin: 0; }
+.shop-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+.shop-buy { align-items: center; margin-top: 2px; }
+.master-list .skill { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.master-list .grow { flex: 1; min-width: 200px; }
+@media (max-width: 420px) { .shop-art { flex-basis: 60px; height: 60px; } }
+
+/* ---------- Atlas (Mapa) ---------- */
+.atlas { display: grid; gap: 12px; }
+.atlas-bar { display: grid; gap: 10px; }
+.atlas-search { position: relative; }
+.atlas-search input { width: 100%; }
+.atlas-results { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; max-height: 320px; overflow: auto; background: #1b121c; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55); }
+.atlas-results button { width: 100%; display: flex; justify-content: space-between; gap: 10px; align-items: baseline; padding: 9px 10px; background: none; border: 0; border-radius: 8px; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.atlas-results button:hover, .atlas-results button:focus-visible { background: rgba(217, 164, 65, 0.14); outline: none; }
+.atlas-results small { color: var(--muted); }
+.atlas-worlds { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
+.atlas-worlds button { flex: 0 0 auto; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font: inherit; font-size: 0.88rem; cursor: pointer; white-space: nowrap; }
+.atlas-worlds button.on { background: linear-gradient(180deg, #c8964a, #a97a30); color: #1a1008; border-color: var(--gold); font-weight: 700; }
+.atlas-main { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
+.atlas-map { position: relative; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #0d0810; }
+.vp { position: relative; width: 100%; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; background: #0d0810; }
+.vp:active { cursor: grabbing; }
+.vp-inner { position: absolute; inset: 0; transform-origin: 0 0; will-change: transform; --k: 1; }
+.atlas-img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; -webkit-user-drag: none; }
+.atlas-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.atlas-lines line { stroke-linecap: round; fill: none; }
+.atlas-lines .rail { stroke: rgba(255, 224, 150, 0.8); stroke-width: 2; stroke-dasharray: 7 6; }
+.atlas-lines .sea { stroke: rgba(130, 220, 255, 0.85); stroke-width: 2; stroke-dasharray: 2 6; }
+.atlas-lines .hot { stroke: #ff5d73; stroke-width: 4; stroke-dasharray: none; filter: drop-shadow(0 0 4px rgba(255, 93, 115, 0.8)); }
+.pin { position: absolute; padding: 0; border: 0; background: none; color: #fff; font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; transform: translate(-50%, -8px) scale(calc(1 / var(--k, 1))); transform-origin: 50% 8px; }
+.pin-dot { width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff1b8, #e9b949 60%, #8a5a14); border: 2px solid #2a1a08; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35), 0 2px 6px rgba(0, 0, 0, 0.6); }
+.pin.risk1 .pin-dot { box-shadow: 0 0 0 3px rgba(80, 200, 120, 0.9); }
+.pin.risk2 .pin-dot { box-shadow: 0 0 0 3px rgba(190, 220, 90, 0.9); }
+.pin.risk3 .pin-dot { box-shadow: 0 0 0 3px rgba(240, 190, 70, 0.95); }
+.pin.risk4 .pin-dot { box-shadow: 0 0 0 3px rgba(240, 130, 60, 0.95); }
+.pin.risk5 .pin-dot { box-shadow: 0 0 0 3px rgba(230, 60, 70, 0.95); }
+.pin.sub .pin-dot { width: 10px; height: 10px; background: radial-gradient(circle at 35% 30%, #d9f1ff, #6fb7e6 60%, #1c4a6b); }
+.pin-label { display: flex; flex-direction: column; align-items: center; padding: 2px 8px; border-radius: 8px; background: rgba(19, 13, 20, 0.88); border: 1px solid rgba(217, 164, 65, 0.55); font-size: 0.74rem; line-height: 1.25; white-space: nowrap; text-shadow: 0 1px 2px #000; }
+.pin-label em { font-style: normal; font-size: 0.64rem; color: #f0c775; }
+.pin-label small { font-size: 0.62rem; color: #ffb0b8; }
+.pin:hover .pin-label, .pin:focus-visible .pin-label { border-color: var(--gold); background: rgba(40, 26, 14, 0.96); }
+.pin:focus-visible { outline: none; }
+.pin.on { z-index: 5; }
+.pin.on .pin-label { background: linear-gradient(180deg, #c8964a, #a97a30); color: #1a1008; border-color: #fff1b8; text-shadow: none; }
+.pin.on .pin-label em, .pin.on .pin-label small { color: #3a2208; }
+.pin.route .pin-label { border-color: #ff5d73; }
+.atlas-tools { position: absolute; top: 10px; right: 10px; display: grid; gap: 6px; z-index: 6; }
+.atlas-tools .btn { min-width: 38px; min-height: 38px; background: rgba(19, 13, 20, 0.85); backdrop-filter: blur(4px); }
+.atlas-layers { position: absolute; left: 10px; bottom: 10px; z-index: 6; display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100% - 20px); }
+.atlas-layers label { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; font-size: 0.78rem; cursor: pointer; background: rgba(19, 13, 20, 0.85); border: 1px solid var(--line); backdrop-filter: blur(4px); }
+.atlas-layers label.on { border-color: var(--gold); color: var(--gold); }
+.atlas-layers input { width: auto; accent-color: var(--gold); margin: 0; }
+.atlas-side { display: grid; gap: 12px; }
+.atlas-info, .atlas-planner { padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.atlas-info h3 { margin: 2px 0 8px; color: var(--gold); }
+.atlas-info h4, .atlas-planner h4 { margin: 12px 0 6px; }
+.atlas-info p { margin: 8px 0; }
+.atlas-lord { color: #f0c775; }
+.risk-chip.r1 { border-color: #50c878; } .risk-chip.r2 { border-color: #bedc5a; } .risk-chip.r3 { border-color: #f0be46; } .risk-chip.r4 { border-color: #f0823c; } .risk-chip.r5 { border-color: #e63c46; }
+.spot-list { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+.atlas-actions { margin-top: 12px; }
+.atlas-planner .row { align-items: center; flex-wrap: nowrap; }
+.atlas-planner select { min-width: 0; flex: 1; }
+.route-out ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; }
+.atlas-full { position: fixed; inset: 0; z-index: 100; background: #0d0810; padding: 8px; overflow: auto; align-content: start; }
+.atlas-full .atlas-main { grid-template-columns: 1fr; }
+.atlas-full .atlas-map { max-height: calc(100vh - 16px); display: grid; place-items: center; background: #0d0810; }
+.atlas-full .atlas-vp { width: min(100%, calc((100vh - 130px) * 2)); }
+.atlas-full .atlas-side, .atlas-full .atlas-bar { display: none; }
+.atlas-full .atlas-map { border: 0; }
+body.atlas-lock { overflow: hidden; }
+@media (max-width: 900px) {
+  .atlas-main { grid-template-columns: 1fr; }
+  .atlas-layers { position: static; padding: 8px; max-width: none; }
+  .atlas-layers label { background: var(--panel2); }
+}
+@media (prefers-reduced-motion: reduce) { .vp-inner { will-change: auto; } }
+.atlas, .atlas-main > *, .atlas-side > * { min-width: 0; }
+.atlas-planner .row { display: flex; gap: 6px; }
+.atlas-planner select { width: 100%; }
+@media (min-width: 901px) { .atlas-main { grid-template-columns: minmax(0, 1fr) minmax(0, 340px); } }
+.pin-label { font-size: 0.68rem; padding: 1px 6px; }
+.pin:not(.on):not(:hover):not(:focus-visible) .pin-label em,
+.pin:not(.on):not(:hover):not(:focus-visible) .pin-label small { display: none; }
+.pin:hover, .pin:focus-visible { z-index: 8; }

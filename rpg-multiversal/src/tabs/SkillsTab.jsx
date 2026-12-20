@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { supabase } from '../supabase'
 import { RANKS, uid } from '../lib'
 import { Empty, Modal, Section } from '../ui'
-import CartasTab from './CartasTab'
 
 // as três categorias da tela "Escolha seu caminho" (a ordem é a das cartas)
 const PATHS = [
@@ -10,7 +9,7 @@ const PATHS = [
   ['estilos', 'Estilo de luta', '/skills/estilos.webp'],
   ['passivas', 'Passivas', '/skills/passivas.webp']
 ]
-const PATH_NAME = { magias: 'Magias', estilos: 'Estilos de luta', passivas: 'Passivas', cartas: 'Cartas de sorteio' }
+const PATH_NAME = { magias: 'Magias', estilos: 'Estilos de luta', passivas: 'Passivas' }
 
 const blank = { name: '', description: '', cost: '', damage: '', range: '', rank: 'F' }
 
@@ -131,7 +130,7 @@ function SkillList({ ctx, kind }) {
 }
 
 function PathPicker({ ctx }) {
-  const { char, draws = [], setSkillSub } = ctx
+  const { char, draws = [], setSkillSub, goto } = ctx
   const pending = draws.filter((d) => d.status === 'liberado').length
   return (
     <div className="caminho">
@@ -147,8 +146,8 @@ function PathPicker({ ctx }) {
           )
         })}
       </div>
-      <button type="button" className="btn caminho-cartas" onClick={() => setSkillSub('cartas')}>
-        Cartas de sorteio{pending > 0 && <span className="badge">{pending} liberado{pending === 1 ? '' : 's'}</span>}
+      <button type="button" className="btn caminho-cartas" onClick={() => goto('loja:cartas')}>
+        Cartas e loja{pending > 0 && <span className="badge">{pending} liberado{pending === 1 ? '' : 's'}</span>}
       </button>
     </div>
   )
@@ -163,7 +162,7 @@ export default function SkillsTab({ ctx }) {
         <button type="button" className="btn small" onClick={() => ctx.setSkillSub(null)}>← Escolher outro caminho</button>
         <h3>{PATH_NAME[sub]}</h3>
       </div>
-      {sub === 'cartas' ? <CartasTab ctx={ctx} /> : <SkillList key={sub} ctx={ctx} kind={sub} />}
+      <SkillList key={sub} ctx={ctx} kind={sub} />
     </Section>
   )
 }

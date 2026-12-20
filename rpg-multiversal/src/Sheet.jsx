@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import { cacheGet, cacheSet, defaultData, exportSheet, parseImport, useInstall } from './lib'
 import { formatRoll, roll } from './dice'
+import { effectiveAttrs } from './bars'
 import { Modal } from './ui'
 import GeralTab from './tabs/GeralTab'
 import FichaTab from './tabs/FichaTab'
 import SistemaTab from './tabs/SistemaTab'
 import SkillsTab from './tabs/SkillsTab'
+import LojaTab from './tabs/LojaTab'
 import ItensTab from './tabs/ItensTab'
 import DadosTab, { RollResult } from './tabs/DadosTab'
 import CartaoTab from './tabs/CartaoTab'
@@ -16,6 +18,7 @@ const SECTIONS = [
   ['ficha', 'Ficha', 's-info'],
   ['sistema', 'Sistema', 's-sistema'],
   ['skills', 'Skills', 's-skills'],
+  ['loja', 'Loja', 's-loja'],
   ['itens', 'Itens', 'm-inventario'],
   ['dados', 'Dados', 's-dados'],
   ['cartao', 'Cartão', 's-cartao']
@@ -65,6 +68,7 @@ export default function Sheet({ id, profile, online }) {
   const [draws, setDraws] = useState([])
   const [tab, setTab] = useState('geral')
   const [skillSub, setSkillSub] = useState(null) // null = tela de escolha do caminho
+  const [shopSub, setShopSub] = useState('loja') // 'loja' | 'cartas'
   const [menu, setMenu] = useState(false)
   const [modal, setModal] = useState('')
   const [last, setLast] = useState(null)
@@ -180,9 +184,11 @@ export default function Sheet({ id, profile, online }) {
   }
 
   const goto = (to) => {
-    const [t, sub] = String(to).split(':')
+    let [t, sub] = String(to).split(':')
+    if (t === 'skills' && sub === 'cartas') t = 'loja' // o sorteio mora na aba Loja
     setTab(t)
-    if (sub) setSkillSub(sub)
+    if (t === 'loja') setShopSub(sub === 'cartas' ? 'cartas' : 'loja')
+    else if (sub) setSkillSub(sub)
     else if (t === 'skills') setSkillSub(null)
     setMenu(false)
   }
@@ -191,13 +197,15 @@ export default function Sheet({ id, profile, online }) {
     const c = charRef.current
     if (!c) return { error: 'Ficha não carregada' }
     try {
-      const res = roll(expr, c.data?.attrs || {})
+      // a conta usa o valor real do substatus + bônus de estados; o player não vê o valor base no texto
+      const res = roll(expr, effectiveAttrs(c.data?.attrs, effects))
       const text = formatRoll(res)
-      setLast({ ...res, text, label })
+      const textPublic = formatRoll(res, true)
+      setLast({ ...res, text: master ? text : textPublic, label })
       if (online) {
         supabase.from('rolls').insert({
           character_id: id, user_id: profile.id, label, expr: res.expression, total: res.total,
-          detail: { parts: res.parts, crit: res.crit, text }
+          detail: { parts: res.parts, crit: res.crit, text, text_public: textPublic }
         }).then(() => setRollTick((n) => n + 1))
       }
       return res
@@ -222,7 +230,7 @@ export default function Sheet({ id, profile, online }) {
     try {
       const o = parseImport(await f.text())
       if (!confirm('Substituir os dados desta ficha pelos do arquivo?')) return
-      setCol('data', { ...defaultData(), ...o.data })
+      setCol('data', { ...defaultData(), ...o.data, ...(master ? {} : { attrs: charRef.current.data?.attrs || defaultData().attrs }) })
       if (master) {
         if (o.master_data) setCol('master_data', o.master_data)
         if (o.bars) setCol('bars', o.bars)
@@ -235,7 +243,7 @@ export default function Sheet({ id, profile, online }) {
   if (notFound) return <p className="notice">Ficha não encontrada (ou você não tem acesso a ela).</p>
   if (!char) return <p className="muted">Carregando ficha…</p>
 
-  const ctx = { char, setCol, canEdit, master, isMaster, isOwner, online, effects, draws, profile, reload: load, reloadLists, goto, doRoll, last, rollTick, skillSub, setSkillSub }
+  const ctx = { char, setCol, canEdit, master, isMaster, isOwner, online, effects, draws, profile, reload: load, reloadLists, goto, doRoll, last, rollTick, skillSub, setSkillSub, shopSub, setShopSub }
   const d = char.data || {}
   const statusTxt = !online ? 'Somente leitura (offline)' : !canEdit ? 'Somente leitura' : status || 'Salvo ✓'
   const cur = SECTIONS.find((x) => x[0] === tab)
@@ -281,6 +289,7 @@ export default function Sheet({ id, profile, online }) {
         {tab === 'ficha' && <FichaTab ctx={ctx} />}
         {tab === 'sistema' && <SistemaTab ctx={ctx} />}
         {tab === 'skills' && <SkillsTab ctx={ctx} />}
+        {tab === 'loja' && <LojaTab ctx={ctx} />}
         {tab === 'itens' && <ItensTab ctx={ctx} />}
         {tab === 'dados' && <DadosTab ctx={ctx} />}
         {tab === 'cartao' && <CartaoTab ctx={ctx} />}
