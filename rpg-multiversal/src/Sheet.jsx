@@ -64,7 +64,7 @@ export default function Sheet({ id, profile, online }) {
   const [effects, setEffects] = useState([])
   const [draws, setDraws] = useState([])
   const [tab, setTab] = useState('geral')
-  const [skillSub, setSkillSub] = useState('magias')
+  const [skillSub, setSkillSub] = useState(null) // null = tela de escolha do caminho
   const [menu, setMenu] = useState(false)
   const [modal, setModal] = useState('')
   const [last, setLast] = useState(null)
@@ -183,6 +183,7 @@ export default function Sheet({ id, profile, online }) {
     const [t, sub] = String(to).split(':')
     setTab(t)
     if (sub) setSkillSub(sub)
+    else if (t === 'skills') setSkillSub(null)
     setMenu(false)
   }
 

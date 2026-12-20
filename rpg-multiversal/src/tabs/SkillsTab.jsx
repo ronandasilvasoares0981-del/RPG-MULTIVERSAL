@@ -4,12 +4,13 @@ import { RANKS, uid } from '../lib'
 import { Empty, Modal, Section } from '../ui'
 import CartasTab from './CartasTab'
 
-const SUBS = [
-  ['cartas', 'Cartas'],
-  ['magias', 'Magias'],
-  ['passivas', 'Passivas'],
-  ['estilos', 'Estilos de luta']
+// as três categorias da tela "Escolha seu caminho" (a ordem é a das cartas)
+const PATHS = [
+  ['magias', 'Magia', '/skills/magia.webp'],
+  ['estilos', 'Estilo de luta', '/skills/estilos.webp'],
+  ['passivas', 'Passivas', '/skills/passivas.webp']
 ]
+const PATH_NAME = { magias: 'Magias', estilos: 'Estilos de luta', passivas: 'Passivas', cartas: 'Cartas de sorteio' }
 
 const blank = { name: '', description: '', cost: '', damage: '', range: '', rank: 'F' }
 
@@ -129,12 +130,38 @@ function SkillList({ ctx, kind }) {
   )
 }
 
+function PathPicker({ ctx }) {
+  const { char, draws = [], setSkillSub } = ctx
+  const pending = draws.filter((d) => d.status === 'liberado').length
+  return (
+    <div className="caminho">
+      <h3 className="caminho-title"><span>Escolha seu caminho</span></h3>
+      <div className="caminho-cards">
+        {PATHS.map(([k, label, img]) => {
+          const n = (char.skills?.[k] || []).length
+          return (
+            <button type="button" key={k} className="caminho-card" onClick={() => setSkillSub(k)} aria-label={`${label}: ${n} ${n === 1 ? 'skill' : 'skills'}`}>
+              <img src={img} alt="" draggable="false" />
+              {n > 0 && <span className="caminho-count">{n}</span>}
+            </button>
+          )
+        })}
+      </div>
+      <button type="button" className="btn caminho-cartas" onClick={() => setSkillSub('cartas')}>
+        Cartas de sorteio{pending > 0 && <span className="badge">{pending} liberado{pending === 1 ? '' : 's'}</span>}
+      </button>
+    </div>
+  )
+}
+
 export default function SkillsTab({ ctx }) {
-  const sub = ctx.skillSub || 'magias'
+  const sub = PATH_NAME[ctx.skillSub] ? ctx.skillSub : null
+  if (!sub) return <Section title="Skills"><PathPicker ctx={ctx} /></Section>
   return (
     <Section title="Skills">
-      <div className="tabs sub">
-        {SUBS.map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} onClick={() => ctx.setSkillSub(k)}>{l}</button>)}
+      <div className="path-head">
+        <button type="button" className="btn small" onClick={() => ctx.setSkillSub(null)}>← Escolher outro caminho</button>
+        <h3>{PATH_NAME[sub]}</h3>
       </div>
       {sub === 'cartas' ? <CartasTab ctx={ctx} /> : <SkillList key={sub} ctx={ctx} kind={sub} />}
     </Section>

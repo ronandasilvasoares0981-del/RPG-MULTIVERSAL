@@ -372,3 +372,44 @@ label.check { display: flex; gap: 8px; align-items: center; padding: 6px 0; }
   .hero-photos { max-width: 360px; }
   .subbar { margin: 0 -14px 12px; }
 }
+
+/* ---------- Skills: "Escolha seu caminho" ---------- */
+.caminho {
+  display: grid; gap: 18px; justify-items: center; padding: 22px 14px 20px;
+  border: 1px solid rgba(142, 107, 214, 0.35); border-radius: 14px;
+  background: linear-gradient(rgba(14, 9, 22, 0.55), rgba(14, 9, 22, 0.8)), url('/skills/fundo.webp') center / cover no-repeat, #150d24;
+}
+.caminho-title { margin: 0; width: 100%; display: flex; align-items: center; gap: 14px; color: #f3ecf5; }
+.caminho-title::before, .caminho-title::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, rgba(215, 200, 235, 0.7)); }
+.caminho-title::after { transform: scaleX(-1); }
+.caminho-title span {
+  font-family: 'Cinzel', 'Trajan Pro', 'Palatino Linotype', Georgia, serif; font-size: clamp(1.15rem, 4.2vw, 2rem);
+  font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; text-shadow: 0 0 18px rgba(160, 110, 255, 0.55);
+}
+.caminho-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(8px, 2.2vw, 28px); width: 100%; max-width: 960px; }
+.caminho-card {
+  position: relative; padding: 0; border: 0; border-radius: 14px; background: none; cursor: pointer; line-height: 0;
+  transition: transform 0.18s ease, filter 0.18s ease;
+}
+.caminho-card img { width: 100%; height: auto; display: block; border-radius: 14px; user-select: none; -webkit-user-drag: none; }
+.caminho-card:hover { transform: translateY(-4px); filter: drop-shadow(0 8px 18px rgba(150, 100, 255, 0.55)); }
+.caminho-card:active { transform: translateY(-1px) scale(0.985); }
+.caminho-card:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.caminho-count {
+  position: absolute; top: 7%; right: 7%; min-width: 26px; height: 26px; padding: 0 7px; display: grid; place-items: center;
+  border-radius: 999px; background: rgba(14, 9, 22, 0.88); border: 1px solid var(--gold); color: var(--gold);
+  font: 700 0.82rem/1 system-ui, sans-serif;
+}
+.caminho-cartas { border-color: rgba(142, 107, 214, 0.5); }
+.path-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.path-head h3 { margin: 0; color: var(--gold); }
+
+@media (max-width: 640px) {
+  /* no celular as cartas ficam grandes e se arrasta de lado */
+  .caminho-cards { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding: 6px 4px 14px; gap: 14px; -webkit-overflow-scrolling: touch; }
+  .caminho-card { flex: 0 0 62%; scroll-snap-align: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .caminho-card { transition: none; }
+  .caminho-card:hover, .caminho-card:active { transform: none; }
+}
