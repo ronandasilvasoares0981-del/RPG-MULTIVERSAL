@@ -1,0 +1,293 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { supabase } from './supabase'
+import { cacheGet, cacheSet, defaultData, exportSheet, parseImport, useInstall } from './lib'
+import { formatRoll, roll } from './dice'
+import { Modal } from './ui'
+import GeralTab from './tabs/GeralTab'
+import FichaTab from './tabs/FichaTab'
+import SistemaTab from './tabs/SistemaTab'
+import SkillsTab from './tabs/SkillsTab'
+import ItensTab from './tabs/ItensTab'
+import DadosTab, { RollResult } from './tabs/DadosTab'
+import CartaoTab from './tabs/CartaoTab'
+
+const SECTIONS = [
+  ['geral', 'Visão geral', 's-geral'],
+  ['ficha', 'Ficha', 's-info'],
+  ['sistema', 'Sistema', 's-sistema'],
+  ['skills', 'Skills', 's-skills'],
+  ['itens', 'Itens', 'm-inventario'],
+  ['dados', 'Dados', 's-dados'],
+  ['cartao', 'Cartão', 's-cartao']
+]
+
+function ShareModal({ char, onClose }) {
+  const url = `${location.origin}${location.pathname}#/ler/${char.share_token}`
+  const [ok, setOk] = useState(false)
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(url); setOk(true) } catch { setOk(false) }
+  }
+  return (
+    <Modal onClose={onClose}>
+      <h3>Link de leitura</h3>
+      <p className="muted">Qualquer pessoa com o link vê a ficha, sem entrar e sem poder editar.</p>
+      <div className="row">
+        <input readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Link de leitura" />
+        <button className="btn primary" onClick={copy}>{ok ? 'Copiado ✓' : 'Copiar'}</button>
+      </div>
+    </Modal>
+  )
+}
+
+function InstallModal({ install, onClose }) {
+  return (
+    <Modal onClose={onClose}>
+      <h3>Instalar app</h3>
+      {install.isIOS ? (
+        <ol>
+          <li>Abra este site no <b>Safari</b>.</li>
+          <li>Toque em <b>Compartilhar</b> (quadrado com seta).</li>
+          <li>Escolha <b>Adicionar à Tela de Início</b>.</li>
+        </ol>
+      ) : install.canPrompt ? (
+        <>
+          <p>Instale para abrir em tela cheia, usar mais rápido e ler a ficha offline.</p>
+          <button className="btn primary" onClick={async () => { await install.prompt(); onClose() }}>Instalar agora</button>
+        </>
+      ) : <p>Use o menu do navegador e escolha “Instalar app” ou “Adicionar à tela inicial”.</p>}
+    </Modal>
+  )
+}
+
+export default function Sheet({ id, profile, online }) {
+  const [char, setChar] = useState(null)
+  const [effects, setEffects] = useState([])
+  const [draws, setDraws] = useState([])
+  const [tab, setTab] = useState('geral')
+  const [skillSub, setSkillSub] = useState('magias')
+  const [menu, setMenu] = useState(false)
+  const [modal, setModal] = useState('')
+  const [last, setLast] = useState(null)
+  const [rollTick, setRollTick] = useState(0)
+  const install = useInstall()
+  const fileRef = useRef(null)
+  const [status, setStatus] = useState('')
+  const [notFound, setNotFound] = useState(false)
+  const pending = useRef({})
+  const timer = useRef(null)
+  const ver = useRef(0)
+  const charRef = useRef(null)
+
+  const isMaster = profile.role === 'master'
+  const isOwner = !!char && char.owner_id === profile.id
+  const canEdit = online && !!char && (isMaster || (isOwner && !char.is_npc))
+  const master = online && isMaster
+
+  const reloadLists = useCallback(async () => {
+    const [e, d] = await Promise.all([
+      supabase.from('effects').select('*').eq('character_id', id).order('created_at'),
+      supabase.from('card_draws').select('*, cards(name,position,image,description)').eq('character_id', id).order('created_at', { ascending: false })
+    ])
+    setEffects(e.data || [])
+    setDraws(d.data || [])
+  }, [id])
+
+  const load = useCallback(async () => {
+    if (!navigator.onLine) {
+      const c = cacheGet('sheet:' + id)
+      if (!c) return setNotFound(true)
+      charRef.current = c.char
+      ver.current = c.char.version
+      setChar(c.char); setEffects(c.effects); setDraws(c.draws)
+      return
+    }
+    const [c, e, d] = await Promise.all([
+      supabase.from('characters').select('*').eq('id', id).maybeSingle(),
+      supabase.from('effects').select('*').eq('character_id', id).order('created_at'),
+      supabase.from('card_draws').select('*, cards(name,position,image,description)').eq('character_id', id).order('created_at', { ascending: false })
+    ])
+    if (!c.data) return setNotFound(true)
+    charRef.current = c.data
+    ver.current = c.data.version
+    pending.current = {}
+    setChar(c.data); setEffects(e.data || []); setDraws(d.data || [])
+  }, [id])
+
+  useEffect(() => { load() }, [load])
+
+  // guarda uma cópia para o modo offline (só leitura)
+  useEffect(() => {
+    if (char && online) cacheSet('sheet:' + id, { char, effects, draws })
+  }, [char, effects, draws, online, id])
+
+  // tempo real
+  useEffect(() => {
+    if (!online) return
+    const ch = supabase
+      .channel('sheet-' + id)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'characters', filter: 'id=eq.' + id }, (p) => {
+        if (p.new.version > ver.current && !Object.keys(pending.current).length && !timer.current) {
+          charRef.current = p.new
+          ver.current = p.new.version
+          setChar(p.new)
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'effects', filter: 'character_id=eq.' + id }, reloadLists)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'card_draws', filter: 'character_id=eq.' + id }, reloadLists)
+      .subscribe()
+    return () => { supabase.removeChannel(ch) }
+  }, [id, online, reloadLists])
+
+  // salvamento automático com bloqueio otimista (coluna "version")
+  const save = useCallback(async () => {
+    timer.current = null
+    const cols = pending.current
+    if (!Object.keys(cols).length) return
+    pending.current = {}
+    setStatus('Salvando…')
+    const { data, error } = await supabase
+      .from('characters')
+      .update(cols)
+      .eq('id', id)
+      .eq('version', ver.current)
+      .select()
+      .maybeSingle()
+    if (error) {
+      setStatus('⚠ ' + error.message)
+      await load()
+      return
+    }
+    if (!data) {
+      setStatus('⚠ A ficha mudou em outro lugar — recarregada')
+      await load()
+      return
+    }
+    ver.current = data.version
+    if (!Object.keys(pending.current).length) setStatus('Salvo ✓')
+  }, [id, load])
+
+  useEffect(() => () => { clearTimeout(timer.current); save() }, [save])
+
+  const setCol = (col, val) => {
+    const cur = charRef.current
+    const next = { ...cur, [col]: typeof val === 'function' ? val(cur[col]) : val }
+    charRef.current = next
+    setChar(next)
+    pending.current[col] = next[col]
+    clearTimeout(timer.current)
+    timer.current = setTimeout(save, 700)
+    setStatus('Editando…')
+  }
+
+  const goto = (to) => {
+    const [t, sub] = String(to).split(':')
+    setTab(t)
+    if (sub) setSkillSub(sub)
+    setMenu(false)
+  }
+
+  const doRoll = (expr, label = '') => {
+    const c = charRef.current
+    if (!c) return { error: 'Ficha não carregada' }
+    try {
+      const res = roll(expr, c.data?.attrs || {})
+      const text = formatRoll(res)
+      setLast({ ...res, text, label })
+      if (online) {
+        supabase.from('rolls').insert({
+          character_id: id, user_id: profile.id, label, expr: res.expression, total: res.total,
+          detail: { parts: res.parts, crit: res.crit, text }
+        }).then(() => setRollTick((n) => n + 1))
+      }
+      return res
+    } catch (e) {
+      return { error: e.message }
+    }
+  }
+
+  const exportJson = () => {
+    const blob = new Blob([exportSheet(charRef.current)], { type: 'application/json' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `ficha-${((charRef.current.data?.name || 'personagem').toLowerCase().replace(/[^a-z0-9]+/g, '-'))}.json`
+    document.body.appendChild(a); a.click(); a.remove()
+    setTimeout(() => URL.revokeObjectURL(a.href), 3000)
+    setMenu(false)
+  }
+  const importJson = async (e) => {
+    const f = e.target.files?.[0]
+    e.target.value = ''
+    if (!f) return
+    try {
+      const o = parseImport(await f.text())
+      if (!confirm('Substituir os dados desta ficha pelos do arquivo?')) return
+      setCol('data', { ...defaultData(), ...o.data })
+      if (master) {
+        if (o.master_data) setCol('master_data', o.master_data)
+        if (o.bars) setCol('bars', o.bars)
+        if (o.skills) setCol('skills', o.skills)
+      }
+    } catch (err) { alert(err.message) }
+    setMenu(false)
+  }
+
+  if (notFound) return <p className="notice">Ficha não encontrada (ou você não tem acesso a ela).</p>
+  if (!char) return <p className="muted">Carregando ficha…</p>
+
+  const ctx = { char, setCol, canEdit, master, isMaster, isOwner, online, effects, draws, profile, reload: load, reloadLists, goto, doRoll, last, rollTick, skillSub, setSkillSub }
+  const d = char.data || {}
+  const statusTxt = !online ? 'Somente leitura (offline)' : !canEdit ? 'Somente leitura' : status || 'Salvo ✓'
+  const cur = SECTIONS.find((x) => x[0] === tab)
+
+  return (
+    <div>
+      <div className="subbar">
+        <button type="button" className="btn small menu-btn" onClick={() => setMenu(true)} aria-label="Abrir menu da ficha" aria-expanded={menu}>☰</button>
+        <div className="subbar-title">
+          <strong>{d.name || 'Sem nome'}{char.is_npc && <span className="badge">NPC</span>}</strong>
+          <span>{[d.race, d.class].filter(Boolean).join(' · ') || 'Preencha raça e classe'} · {cur?.[1]}</span>
+        </div>
+        <span className="save-state">{statusTxt}</span>
+      </div>
+
+      {menu && (
+        <div className="drawer-back" onMouseDown={(e) => { if (e.target === e.currentTarget) setMenu(false) }}>
+          <aside className="drawer" aria-label="Menu da ficha">
+            <div className="drawer-head"><strong>Ficha</strong><button type="button" className="btn small" onClick={() => setMenu(false)} aria-label="Fechar menu">✕</button></div>
+            <nav className="drawer-nav">
+              {SECTIONS.map(([k, l, ico]) => (
+                <button type="button" key={k} className={tab === k ? 'on' : ''} onClick={() => goto(k)}>
+                  <img src={`/ui/${ico}.webp`} alt="" width="32" height="32" /><span>{l}</span>
+                </button>
+              ))}
+            </nav>
+            <div className="drawer-actions">
+              <small>Ações</small>
+              <button type="button" onClick={exportJson}><img src="/ui/s-exportar.webp" alt="" width="26" height="26" /><span>Exportar (JSON)</span></button>
+              {canEdit && <button type="button" onClick={() => fileRef.current?.click()}><img src="/ui/s-importar.webp" alt="" width="26" height="26" /><span>Importar (JSON)</span></button>}
+              <button type="button" onClick={() => { setModal('share'); setMenu(false) }}><img src="/ui/s-link.webp" alt="" width="26" height="26" /><span>Link de leitura</span></button>
+              {!install.installed && <button type="button" onClick={() => { setModal('install'); setMenu(false) }}><img src="/ui/s-instalar.webp" alt="" width="26" height="26" /><span>Instalar app</span></button>}
+              <button type="button" onClick={() => { location.hash = '#/' }}><img src="/ui/s-voltar.webp" alt="" width="26" height="26" /><span>Voltar às fichas</span></button>
+            </div>
+            <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={importJson} />
+          </aside>
+        </div>
+      )}
+
+      <div className="sheet-body">
+        {char.is_npc && <p className="notice">NPC — {isMaster ? 'só você (mestre) edita.' : 'compartilhado pelo mestre, somente leitura.'}</p>}
+        {tab === 'geral' && <GeralTab ctx={ctx} />}
+        {tab === 'ficha' && <FichaTab ctx={ctx} />}
+        {tab === 'sistema' && <SistemaTab ctx={ctx} />}
+        {tab === 'skills' && <SkillsTab ctx={ctx} />}
+        {tab === 'itens' && <ItensTab ctx={ctx} />}
+        {tab === 'dados' && <DadosTab ctx={ctx} />}
+        {tab === 'cartao' && <CartaoTab ctx={ctx} />}
+      </div>
+
+      {last && tab !== 'dados' && <div className="roll-dock"><RollResult r={last} onClose={() => setLast(null)} /></div>}
+      {modal === 'share' && <ShareModal char={char} onClose={() => setModal('')} />}
+      {modal === 'install' && <InstallModal install={install} onClose={() => setModal('')} />}
+    </div>
+  )
+}

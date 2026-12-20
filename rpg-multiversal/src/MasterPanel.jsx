@@ -1,0 +1,272 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { supabase } from './supabase'
+import { charName, defaultData, uid } from './lib'
+import { Empty, Modal, Section } from './ui'
+import { BARS, adjustBar } from './bars'
+import CardEditor from './CardEditor'
+
+/* ---------- Fichas ---------- */
+function Fichas({ profile }) {
+  const [list, setList] = useState([])
+  const [filter, setFilter] = useState('todas')
+  const [players, setPlayers] = useState([])
+  const [shareFor, setShareFor] = useState(null)
+  const [shared, setShared] = useState([])
+  const [err, setErr] = useState('')
+
+  const load = useCallback(async () => {
+    const [c, p] = await Promise.all([
+      supabase.from('characters').select('id,owner_id,is_npc,data,master_data,photo_url').order('updated_at', { ascending: false }),
+      supabase.from('profiles').select('id,display_name,email,role')
+    ])
+    setList(c.data || [])
+    setPlayers(p.data || [])
+  }, [])
+  useEffect(() => { load() }, [load])
+
+  const ownerName = (id) => players.find((p) => p.id === id)?.display_name || '—'
+
+  const createNpc = async () => {
+    const { data, error } = await supabase
+      .from('characters')
+      .insert({ owner_id: null, is_npc: true, data: { ...defaultData(''), name: 'Novo NPC' } })
+      .select('id').single()
+    if (error) return setErr(error.message)
+    location.hash = '#/ficha/' + data.id
+  }
+
+  const del = async (c) => {
+    if (!confirm(`Apagar a ficha de ${charName(c)}? Isso não tem volta.`)) return
+    const { error } = await supabase.from('characters').delete().eq('id', c.id)
+    if (error) return setErr(error.message)
+    load()
+  }
+
+  const openShare = async (c) => {
+    setShareFor(c)
+    const { data } = await supabase.from('character_shares').select('user_id').eq('character_id', c.id)
+    setShared((data || []).map((r) => r.user_id))
+  }
+  const toggleShare = async (userId) => {
+    if (shared.includes(userId)) {
+      await supabase.from('character_shares').delete().eq('character_id', shareFor.id).eq('user_id', userId)
+      setShared(shared.filter((x) => x !== userId))
+    } else {
+      await supabase.from('character_shares').insert({ character_id: shareFor.id, user_id: userId })
+      setShared([...shared, userId])
+    }
+  }
+
+  const shown = list.filter((c) => (filter === 'todas' ? true : filter === 'npcs' ? c.is_npc : !c.is_npc))
+
+  return (
+    <Section title="Todas as fichas" right={<button className="btn primary" onClick={createNpc}>+ Novo NPC</button>}>
+      {err && <p className="notice">{err}</p>}
+      <div className="tabs sub">
+        {[['todas', 'Todas'], ['players', 'Players'], ['npcs', 'NPCs']].map(([k, l]) => (
+          <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>
+        ))}
+      </div>
+      {shown.length === 0 && <Empty>Nenhuma ficha.</Empty>}
+      {shown.map((c) => (
+        <div key={c.id} className="skill">
+          <div className="avatar" style={c.photo_url ? { backgroundImage: `url(${c.photo_url})` } : null}>{!c.photo_url && '🛡'}</div>
+          <div className="grow">
+            <b>{charName(c)}</b>{c.is_npc && <span className="badge">NPC</span>}
+            <div className="muted small">
+              {[c.data?.race, c.data?.class].filter(Boolean).join(' · ') || '—'} · Nv {c.master_data?.level ?? 1}
+              {!c.is_npc && ` · player: ${ownerName(c.owner_id)}`}
+            </div>
+          </div>
+          <div className="col">
+            <a className="btn small" href={'#/ficha/' + c.id}>Abrir</a>
+            {c.is_npc && <button className="btn small" onClick={() => openShare(c)}>Compartilhar</button>}
+            <button className="btn small danger" onClick={() => del(c)}>Apagar</button>
+          </div>
+        </div>
+      ))}
+      {shareFor && (
+        <Modal onClose={() => setShareFor(null)}>
+          <h3>Compartilhar {charName(shareFor)}</h3>
+          <p className="muted small">Os marcados enxergam o NPC (só leitura). Só você edita.</p>
+          {players.filter((p) => p.id !== profile.id).length === 0 && <Empty>Nenhum player cadastrado.</Empty>}
+          {players.filter((p) => p.id !== profile.id).map((p) => (
+            <label key={p.id} className="check">
+              <input type="checkbox" checked={shared.includes(p.id)} onChange={() => toggleShare(p.id)} />
+              {p.display_name || p.email}
+            </label>
+          ))}
+        </Modal>
+      )}
+    </Section>
+  )
+}
+
+/* ---------- Rolagens ---------- */
+function Rolagens() {
+  const [rolls, setRolls] = useState([])
+  const [names, setNames] = useState({})
+  const load = useCallback(async () => {
+    const { data } = await supabase.from('rolls').select('*').order('created_at', { ascending: false }).limit(100)
+    setRolls(data || [])
+    const ids = [...new Set((data || []).map((r) => r.character_id))]
+    if (ids.length) {
+      const { data: cs } = await supabase.from('characters').select('id,data').in('id', ids)
+      setNames(Object.fromEntries((cs || []).map((c) => [c.id, charName(c)])))
+    }
+  }, [])
+  useEffect(() => {
+    load()
+    const ch = supabase.channel('rolls-all').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'rolls' }, load).subscribe()
+    return () => { supabase.removeChannel(ch) }
+  }, [load])
+
+  return (
+    <Section title="Histórico de dados (ao vivo)">
+      {rolls.length === 0 && <Empty>Ninguém rolou ainda.</Empty>}
+      {rolls.map((r) => (
+        <div key={r.id} className="roll">
+          <b>{names[r.character_id] || '…'}</b> rolou <b>{r.total}</b> <span className="muted">{r.expr}</span>{' '}
+          <span className="small">{r.detail?.text || (r.detail?.dice ? `[${r.detail.dice.join(', ')}]` : '')}</span>{r.detail?.crit && <em> {r.detail.crit === 'crit' ? 'CRÍTICO' : 'FALHA CRÍTICA'}</em>}
+          {r.label && <em> — {r.label}</em>}
+          <span className="muted small right">{new Date(r.created_at).toLocaleString('pt-BR')}</span>
+        </div>
+      ))}
+    </Section>
+  )
+}
+
+/* ---------- Combate ---------- */
+function Combate({ profile }) {
+  const [st, setSt] = useState(null)
+  const [all, setAll] = useState([])
+  const saveT = useRef(null)
+
+  useEffect(() => {
+    supabase.from('characters').select('id,data,bars,is_npc').then(({ data }) => setAll(data || []))
+    supabase.from('combat_state').select('*').eq('owner_id', profile.id).maybeSingle().then(({ data }) =>
+      setSt(data ? { round: data.round, turn: data.turn, entries: data.entries || [] } : { round: 1, turn: 0, entries: [] }))
+  }, [profile.id])
+
+  const change = (fn) => setSt((s) => {
+    const n = fn(s)
+    clearTimeout(saveT.current)
+    saveT.current = setTimeout(() => supabase.from('combat_state').upsert({ owner_id: profile.id, round: n.round, turn: n.turn, entries: n.entries, updated_at: new Date().toISOString() }), 600)
+    return n
+  })
+
+  const adjust = async (c, key, delta) => {
+    const nb = adjustBar(c.bars[key], delta)
+    setAll((l) => l.map((x) => (x.id === c.id ? { ...x, bars: { ...x.bars, [key]: nb } } : x)))
+    await supabase.from('characters').update({ bars: { ...c.bars, [key]: nb } }).eq('id', c.id)
+  }
+
+  if (!st) return <p className="muted">Carregando…</p>
+  const byId = new Map(all.map((c) => [c.id, c]))
+  const inCombat = new Set(st.entries.map((e) => e.character_id))
+  const next = (dir) => change((s) => {
+    const n = s.entries.length
+    if (!n) return s
+    let turn = s.turn + dir
+    let round = s.round
+    if (turn >= n) { turn = 0; round += 1 } else if (turn < 0) { turn = n - 1; round = Math.max(1, round - 1) }
+    return { ...s, turn, round }
+  })
+
+  return (
+    <div className="stack">
+      <div className="panel row wrap">
+        <div className="round"><small>Rodada</small><strong>{st.round}</strong></div>
+        <button className="btn" onClick={() => next(-1)}>◀ Turno</button>
+        <button className="btn primary" onClick={() => next(1)}>Próximo turno ▶</button>
+        <button className="btn" onClick={() => change((s) => ({ ...s, turn: 0, entries: s.entries.slice().sort((a, b) => (b.init || 0) - (a.init || 0)) }))}>Ordenar por iniciativa</button>
+        <button className="btn danger" onClick={() => { if (confirm('Zerar o combate?')) change(() => ({ round: 1, turn: 0, entries: [] })) }}>Zerar</button>
+        <select value="" style={{ width: 'auto' }} onChange={(e) => { const id = e.target.value; if (id) change((s) => ({ ...s, entries: [...s.entries, { character_id: id, init: 0 }] })) }} aria-label="Adicionar ao combate">
+          <option value="">+ Adicionar ao combate…</option>
+          {all.filter((c) => !inCombat.has(c.id)).map((c) => <option key={c.id} value={c.id}>{charName(c)}{c.is_npc ? ' (NPC)' : ''}</option>)}
+        </select>
+      </div>
+      {st.entries.length === 0 && <Empty>Adicione personagens e NPCs ao combate para controlar iniciativa e barras.</Empty>}
+      {st.entries.map((e, i) => {
+        const c = byId.get(e.character_id)
+        if (!c) return <div key={e.character_id} className="panel muted">Ficha removida</div>
+        return (
+          <div key={e.character_id} className={`panel combat-row${i === st.turn ? ' active' : ''}`}>
+            <div className="combat-head">
+              <label className="mini"><span>Iniciativa</span>
+                <input type="number" value={e.init ?? 0} onChange={(ev) => change((s) => ({ ...s, entries: s.entries.map((x, k) => (k === i ? { ...x, init: Number(ev.target.value) || 0 } : x)) }))} />
+              </label>
+              <div className="grow"><strong>{charName(c)}</strong>{c.is_npc && <span className="badge">NPC</span>}</div>
+              <a className="btn small" href={'#/ficha/' + c.id}>Abrir</a>
+              <button className="btn small" aria-label="Remover do combate" onClick={() => change((s) => ({ ...s, turn: Math.min(s.turn, Math.max(0, s.entries.length - 2)), entries: s.entries.filter((_, k) => k !== i) }))}>✕</button>
+            </div>
+            <div className="combat-bars">
+              {BARS.map((b) => (
+                <div key={b.key} className={`cbar tone-${b.tone}`}>
+                  <span>{b.label}</span>
+                  <div className="cbar-ctl">
+                    <button className="btn small" onClick={() => adjust(c, b.key, -5)}>−5</button>
+                    <button className="btn small" onClick={() => adjust(c, b.key, -1)}>−1</button>
+                    <strong>{c.bars[b.key].cur}/{c.bars[b.key].max}</strong>
+                    <button className="btn small" onClick={() => adjust(c, b.key, 1)}>+1</button>
+                    <button className="btn small" onClick={() => adjust(c, b.key, 5)}>+5</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/* ---------- Jogadores ---------- */
+function Jogadores({ profile }) {
+  const [list, setList] = useState([])
+  const load = useCallback(async () => {
+    const { data } = await supabase.from('profiles').select('*').order('created_at')
+    setList(data || [])
+  }, [])
+  useEffect(() => { load() }, [load])
+  const setRole = async (p, role) => {
+    if (!confirm(`Tornar ${p.display_name || p.email} ${role === 'master' ? 'MESTRE' : 'player'}?`)) return
+    await supabase.from('profiles').update({ role }).eq('id', p.id)
+    load()
+  }
+  return (
+    <Section title="Contas">
+      {list.map((p) => (
+        <div key={p.id} className="skill">
+          <div className="grow"><b>{p.display_name}</b> <span className="muted small">{p.email}</span></div>
+          <span className="badge">{p.role}</span>
+          {p.id !== profile.id && (
+            <button className="btn small" onClick={() => setRole(p, p.role === 'master' ? 'player' : 'master')}>
+              {p.role === 'master' ? 'Tirar mestre' : 'Tornar mestre'}
+            </button>
+          )}
+        </div>
+      ))}
+    </Section>
+  )
+}
+
+export default function MasterPanel({ profile, online }) {
+  const [tab, setTab] = useState('fichas')
+  if (!online) return <p className="notice">O painel do mestre precisa de internet.</p>
+  return (
+    <div>
+      <h2>Painel do Mestre</h2>
+      <div className="tabs">
+        {[['fichas', 'Fichas'], ['combate', 'Combate'], ['rolagens', 'Dados'], ['cartas', 'Cartas'], ['contas', 'Contas']].map(([k, l]) => (
+          <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
+        ))}
+      </div>
+      {tab === 'fichas' && <Fichas profile={profile} />}
+      {tab === 'rolagens' && <Rolagens />}
+      {tab === 'combate' && <Combate profile={profile} />}
+      {tab === 'cartas' && <CardEditor />}
+      {tab === 'contas' && <Jogadores profile={profile} />}
+    </div>
+  )
+}
