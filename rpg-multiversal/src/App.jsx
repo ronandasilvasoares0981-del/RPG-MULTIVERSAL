@@ -24,10 +24,12 @@ export default function App() {
   const online = useOnline()
   const [session, setSession] = useState(undefined)
   const [profile, setProfile] = useState(() => cacheGet('profile'))
+  const [profErr, setProfErr] = useState('')
+  const [profTry, setProfTry] = useState(0)
 
   useEffect(() => {
     if (!configured) return
-    supabase.auth.getSession().then(({ data }) => setSession(data.session))
+    supabase.auth.getSession().then(({ data }) => setSession(data.session)).catch(() => setSession(null))
     const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
     return () => sub.subscription.unsubscribe()
   }, [])
@@ -35,10 +37,16 @@ export default function App() {
   useEffect(() => {
     if (!session) return
     if (!navigator.onLine) return
-    supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle().then(({ data }) => {
+    setProfErr('')
+    supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle().then(({ data, error }) => {
       if (data) { setProfile(data); cacheSet('profile', data) }
-    })
-  }, [session])
+      else setProfErr(error ? error.message : 'Seu perfil não foi encontrado.')
+    }, (e) => setProfErr(e?.message || 'Sem conexão com o servidor.'))
+  }, [session, profTry])
+
+  const signOut = () => supabase.auth.signOut().finally(() => { localStorage.removeItem('rpgm:profile'); setProfile(null) })
+  // perfil guardado de outra conta (ex.: sessão expirou e entrou outra pessoa) não vale
+  const me = profile && (!session || profile.id === session.user.id) ? profile : null
 
   if (hash.startsWith('/ler/')) return <ReadOnly token={hash.split('/')[2]} />
 
@@ -56,19 +64,33 @@ export default function App() {
     )
   }
 
-  const offlineWithCache = !online && profile
+  const offlineWithCache = !online && me
   if (session === undefined && !offlineWithCache) return <div className="center-screen">Carregando…</div>
   if (!session && !offlineWithCache) return <Auth />
-  if (!profile) return <div className="center-screen">Carregando perfil…</div>
+  if (!me) {
+    return (
+      <div className="center-screen">
+        {profErr ? (
+          <div className="panel auth">
+            <p className="notice">Não foi possível carregar seu perfil: {profErr}</p>
+            <div className="row">
+              <button className="btn primary" onClick={() => setProfTry((n) => n + 1)}>Tentar de novo</button>
+              <button className="btn" onClick={signOut}>Sair</button>
+            </div>
+          </div>
+        ) : 'Carregando perfil…'}
+      </div>
+    )
+  }
 
-  const isMaster = profile.role === 'master'
+  const isMaster = me.role === 'master'
   const parts = hash.split('/').filter(Boolean)
   let page
-  if (parts[0] === 'ficha' && parts[1]) page = <Sheet key={parts[1]} id={parts[1]} profile={profile} online={online} />
+  if (parts[0] === 'ficha' && parts[1]) page = <Sheet key={parts[1]} id={parts[1]} profile={me} online={online} />
   else if (parts[0] === 'mapa') page = <AtlasPage world={parts[1]} node={parts[2]} />
-  else if (parts[0] === 'party') page = <Party profile={profile} online={online} />
-  else if (parts[0] === 'mestre' && isMaster) page = <MasterPanel profile={profile} online={online} />
-  else page = <Dashboard profile={profile} online={online} />
+  else if (parts[0] === 'party') page = <Party profile={me} online={online} />
+  else if (parts[0] === 'mestre' && isMaster) page = <MasterPanel profile={me} online={online} />
+  else page = <Dashboard profile={me} online={online} />
 
   return (
     <div className="app">
@@ -82,8 +104,8 @@ export default function App() {
         </nav>
         <div className="who">
           {!online && <span className="badge warn">offline · só leitura</span>}
-          <small>{profile.display_name || profile.email}{isMaster ? ' · mestre' : ''}</small>
-          <button className="btn small" onClick={() => supabase.auth.signOut().then(() => { localStorage.removeItem('rpgm:profile'); setProfile(null) })}>Sair</button>
+          <small>{me.display_name || me.email}{isMaster ? ' · mestre' : ''}</small>
+          <button className="btn small" onClick={signOut}>Sair</button>
         </div>
       </header>
       <main>{page}</main>

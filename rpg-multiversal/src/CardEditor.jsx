@@ -30,8 +30,8 @@ export function PayloadFields({ kind, payload, onChange }) {
           <input placeholder="Duração (ex.: 3 turnos)" value={pl.duration || ''} onChange={(e) => set('duration', e.target.value)} />
         </div>
         <IconPicker kind={t} value={pl.icon || ''} onChange={(v) => set('icon', v)} />
-        <span className="muted small">Barras afetadas (muda o máximo; use − para diminuir). Estados de carta não acumulam: raridade maior substitui.</span>
-        <ModsEditor value={pl.mods || []} onChange={(m) => set('mods', m)} allowAttrs={false} />
+        <span className="muted small">O que o estado afeta: máximo das barras (% ou pontos) e/ou bônus nos substatus (pontos). Use − para diminuir. Estados da mesma carta não acumulam: raridade maior substitui.</span>
+        <ModsEditor value={pl.mods || []} onChange={(m) => set('mods', m)} />
       </div>
     )
   }

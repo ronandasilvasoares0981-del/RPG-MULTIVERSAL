@@ -1,6 +1,17 @@
 import { useState } from 'react'
 import { supabase } from './supabase'
 
+// mensagens do Supabase em português
+const authMsg = (m = '') => {
+  if (/invalid login credentials/i.test(m)) return 'E-mail ou senha incorretos.'
+  if (/email not confirmed/i.test(m)) return 'Confirme seu e-mail antes de entrar (veja a caixa de entrada e o spam).'
+  if (/already registered|already exists/i.test(m)) return 'Este e-mail já tem conta. Use “Já tenho conta”.'
+  if (/password should be at least/i.test(m)) return 'A senha precisa ter pelo menos 6 caracteres.'
+  if (/rate limit|too many/i.test(m)) return 'Muitas tentativas. Espere um pouco e tente de novo.'
+  if (/failed to fetch|network/i.test(m)) return 'Sem conexão com o servidor. Verifique a internet.'
+  return m
+}
+
 export default function Auth() {
   const [mode, setMode] = useState('in')
   const [email, setEmail] = useState('')
@@ -13,9 +24,14 @@ export default function Auth() {
     setBusy(true)
     setMsg('')
     const fn = mode === 'in' ? supabase.auth.signInWithPassword : supabase.auth.signUp
-    const { data, error } = await fn.call(supabase.auth, { email, password: pass })
+    let data, error
+    try {
+      ;({ data, error } = await fn.call(supabase.auth, { email: email.trim().toLowerCase(), password: pass }))
+    } catch (e) {
+      error = { message: navigator.onLine ? 'Não foi possível falar com o servidor. Tente de novo.' : 'Você está sem internet.' }
+    }
     setBusy(false)
-    if (error) return setMsg(error.message)
+    if (error) return setMsg(authMsg(error.message))
     if (mode === 'up' && !data.session) setMsg('Conta criada! Confirme o e-mail para entrar.')
   }
 
@@ -25,7 +41,7 @@ export default function Auth() {
         <h1 className="brand big">⚔ RPG Multiversal</h1>
         <p className="muted center">{mode === 'in' ? 'Entre para abrir suas fichas' : 'Crie sua conta de aventureiro'}</p>
         <label className="field"><span>E-mail</span>
-          <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+          <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
         </label>
         <label className="field"><span>Senha</span>
           <input type="password" required minLength={6} value={pass} onChange={(e) => setPass(e.target.value)}

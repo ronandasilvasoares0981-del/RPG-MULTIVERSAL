@@ -275,7 +275,8 @@ declare
   blocked boolean; replaced boolean := false; had boolean := false; sub jsonb;
 begin
   for m in select value from jsonb_array_elements(pl->'mods') limit 12 loop
-    if (m->>'target') not in ('vida','sanidade','stamina') then continue; end if;
+    -- barras (máximo, % ou pontos) e substatus (bônus em pontos)
+    if (m->>'target') not in ('vida','sanidade','stamina','forca','defesa','velocidade','inteligencia','sabedoria','pontaria','furtividade','concentracao') then continue; end if;
     if coalesce(nullif(m->>'value', '')::numeric, 0) = 0 then continue; end if;
     sgn := sign((m->>'value')::numeric);
     had := true;
@@ -296,7 +297,8 @@ begin
       end if;
     end loop;
     if not blocked then
-      keep := keep || jsonb_build_array(jsonb_build_object('target', m->>'target', 'kind', case when m->>'kind' = 'flat' then 'flat' else 'pct' end, 'value', (m->>'value')::numeric));
+      keep := keep || jsonb_build_array(jsonb_build_object('target', m->>'target', 'kind', case when m->>'kind' = 'flat' or (m->>'target') in ('forca','defesa','velocidade','inteligencia','sabedoria','pontaria','furtividade','concentracao') then 'flat' else 'pct' end,
+        'value', case when (m->>'target') in ('forca','defesa','velocidade','inteligencia','sabedoria','pontaria','furtividade','concentracao') then trunc((m->>'value')::numeric) else (m->>'value')::numeric end));
     end if;
   end loop;
   if had and jsonb_array_length(keep) = 0 then perform sys_note('buff_refused', nm);
@@ -1049,3 +1051,25 @@ revoke all on function master_attr(uuid, text, int) from public, anon;
 grant execute on function bar_cap(uuid, text, int) to authenticated;
 grant execute on function master_bar(uuid, text, int, int, int) to authenticated;
 grant execute on function master_attr(uuid, text, int) to authenticated;
+
+-- Soma/subtrai pontos de um substatus (atômico: cliques rápidos não se perdem). Só o mestre.
+create or replace function master_attr_add(p_char uuid, p_key text, p_delta int) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  d jsonb;
+begin
+  if not is_master() then raise exception 'Só o mestre pode alterar substatus'; end if;
+  if p_key not in ('forca', 'defesa', 'velocidade', 'inteligencia', 'sabedoria', 'pontaria', 'furtividade', 'concentracao') then
+    raise exception 'Substatus desconhecido: %', p_key;
+  end if;
+  update characters
+     set data = jsonb_set(coalesce(data, '{}'::jsonb), '{attrs}',
+                          coalesce(data->'attrs', '{}'::jsonb) || jsonb_build_object(p_key,
+                            coalesce(nullif(data->'attrs'->>p_key, '')::numeric::int, 0) + coalesce(p_delta, 0)))
+   where id = p_char
+  returning data->'attrs' into d;
+  if not found then raise exception 'Ficha não encontrada'; end if;
+  return d;
+end $$;
+revoke all on function master_attr_add(uuid, text, int) from public, anon;
+grant execute on function master_attr_add(uuid, text, int) to authenticated;

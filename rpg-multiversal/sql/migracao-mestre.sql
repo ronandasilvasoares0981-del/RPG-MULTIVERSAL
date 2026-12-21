@@ -1,5 +1,6 @@
 -- ============================================================
--- Comandos do mestre: barras e substatus alterados de forma atômica.
+-- Comandos do mestre: barras e substatus alterados de forma atômica,
+-- e buff de substatus nas recompensas das cartas.
 -- Pode rodar mais de uma vez. Rode DEPOIS de migracao-loja-moedas.sql.
 --
 -- Por que existe: antes o painel de combate regravava o objeto "bars"
@@ -63,9 +64,77 @@ begin
   return d;
 end $$;
 
+-- Cartas: o estado (BUFF/DEBUFF) de uma recompensa agora também pode dar bônus em substatus.
+create or replace function sys_card_buff(p_char uuid, p_card uuid, nm text, ds text, pl jsonb, rar text) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  ord text[] := array['comum','incomum','raro','epico','lendario','mitico','secreto','divino'];
+  new_rank int := coalesce(array_position(ord, rar), 1);
+  keep jsonb := '[]'::jsonb; m jsonb; e effects; old_rank int; sgn numeric;
+  blocked boolean; replaced boolean := false; had boolean := false; sub jsonb;
+begin
+  for m in select value from jsonb_array_elements(pl->'mods') limit 12 loop
+    -- barras (máximo, % ou pontos) e substatus (bônus em pontos)
+    if (m->>'target') not in ('vida','sanidade','stamina','forca','defesa','velocidade','inteligencia','sabedoria','pontaria','furtividade','concentracao') then continue; end if;
+    if coalesce(nullif(m->>'value', '')::numeric, 0) = 0 then continue; end if;
+    sgn := sign((m->>'value')::numeric);
+    had := true;
+    blocked := false;
+    for e in select * from effects
+              where character_id = p_char and source = 'carta' and card_id = p_card
+                and exists (select 1 from jsonb_array_elements(mods) x
+                             where x->>'target' = m->>'target' and sign(coalesce(nullif(x->>'value', '')::numeric, 0)) = sgn) loop
+      old_rank := coalesce(array_position(ord, e.rarity), 1);
+      if new_rank > old_rank then
+        replaced := true;
+        sub := coalesce((select jsonb_agg(x) from jsonb_array_elements(e.mods) x
+                          where not (x->>'target' = m->>'target' and sign(coalesce(nullif(x->>'value', '')::numeric, 0)) = sgn)), '[]'::jsonb);
+        if jsonb_array_length(sub) > 0 then update effects set mods = sub where id = e.id;
+        else delete from effects where id = e.id; end if;
+      else
+        blocked := true;
+      end if;
+    end loop;
+    if not blocked then
+      keep := keep || jsonb_build_array(jsonb_build_object('target', m->>'target', 'kind', case when m->>'kind' = 'flat' or (m->>'target') in ('forca','defesa','velocidade','inteligencia','sabedoria','pontaria','furtividade','concentracao') then 'flat' else 'pct' end,
+        'value', case when (m->>'target') in ('forca','defesa','velocidade','inteligencia','sabedoria','pontaria','furtividade','concentracao') then trunc((m->>'value')::numeric) else (m->>'value')::numeric end));
+    end if;
+  end loop;
+  if had and jsonb_array_length(keep) = 0 then perform sys_note('buff_refused', nm);
+  elsif replaced then perform sys_note('buff_replaced', nm); end if;
+  if jsonb_array_length(keep) > 0 then
+    insert into effects (character_id, kind, icon, name, description, duration, mods, source, card_id, rarity)
+    values (p_char, case when pl->>'type' = 'debuff' then 'debuff' else 'buff' end, coalesce(pl->>'icon', ''), nm, coalesce(ds, ''),
+            coalesce(pl->>'duration', ''), keep, 'carta', p_card, rar);
+  end if;
+end $$;
+revoke all on function sys_card_buff(uuid, uuid, text, text, jsonb, text) from public, anon, authenticated;
+
 revoke all on function bar_cap(uuid, text, int) from public, anon;
 revoke all on function master_bar(uuid, text, int, int, int) from public, anon;
 revoke all on function master_attr(uuid, text, int) from public, anon;
 grant execute on function bar_cap(uuid, text, int) to authenticated;
 grant execute on function master_bar(uuid, text, int, int, int) to authenticated;
 grant execute on function master_attr(uuid, text, int) to authenticated;
+
+-- Soma/subtrai pontos de um substatus (atômico: cliques rápidos não se perdem). Só o mestre.
+create or replace function master_attr_add(p_char uuid, p_key text, p_delta int) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  d jsonb;
+begin
+  if not is_master() then raise exception 'Só o mestre pode alterar substatus'; end if;
+  if p_key not in ('forca', 'defesa', 'velocidade', 'inteligencia', 'sabedoria', 'pontaria', 'furtividade', 'concentracao') then
+    raise exception 'Substatus desconhecido: %', p_key;
+  end if;
+  update characters
+     set data = jsonb_set(coalesce(data, '{}'::jsonb), '{attrs}',
+                          coalesce(data->'attrs', '{}'::jsonb) || jsonb_build_object(p_key,
+                            coalesce(nullif(data->'attrs'->>p_key, '')::numeric::int, 0) + coalesce(p_delta, 0)))
+   where id = p_char
+  returning data->'attrs' into d;
+  if not found then raise exception 'Ficha não encontrada'; end if;
+  return d;
+end $$;
+revoke all on function master_attr_add(uuid, text, int) from public, anon;
+grant execute on function master_attr_add(uuid, text, int) to authenticated;

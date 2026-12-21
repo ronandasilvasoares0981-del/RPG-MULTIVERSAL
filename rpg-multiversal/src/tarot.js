@@ -1,6 +1,6 @@
 // Cartas de aposta: raridades, tipos de recompensa e helpers de exibição (o sorteio de verdade é feito no servidor).
 import { RANKS } from './lib'
-import { modLabel } from './bars'
+import { isAttrTarget, modLabel } from './bars'
 
 export const RARITIES = [
   { id: 'comum', label: 'Comum', weight: 60 },
@@ -56,7 +56,9 @@ export function cleanPayload(kind, payload) {
   if (kind === 'buff') {
     pl.type = pl.type === 'debuff' ? 'debuff' : 'buff'
     pl.mods = (pl.mods || [])
-      .map((m) => ({ target: m.target, kind: m.kind === 'flat' ? 'flat' : 'pct', value: Number(m.value) || 0 }))
+      .map((m) => (isAttrTarget(m.target)
+        ? { target: m.target, kind: 'flat', value: Math.trunc(Number(m.value)) || 0 }
+        : { target: m.target, kind: m.kind === 'flat' ? 'flat' : 'pct', value: Number(m.value) || 0 }))
       .filter((m) => m.target && m.value !== 0)
   }
   if (kind === 'moedas') pl.coins = Math.max(1, Math.floor(Number(pl.coins)) || 1)
