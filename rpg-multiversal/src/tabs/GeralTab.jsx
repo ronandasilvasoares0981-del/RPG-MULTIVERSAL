@@ -7,6 +7,8 @@ import AttrTiles from '../AttrTiles'
 import { CoinBadge } from '../CoinBar'
 import { barcode } from './CartaoTab'
 import { Fx } from '../ui'
+import XpBar from '../XpBar'
+import { classText } from '../lib'
 
 export default function GeralTab({ ctx }) {
   const { char, setCol, canEdit, master, effects, goto } = ctx
@@ -42,10 +44,11 @@ export default function GeralTab({ ctx }) {
           <PhotoBox src={d.photo2} adj={adj[1]} canEdit={canEdit} charId={char.id} label="Foto 2" onChange={setPhoto(1)} />
         </div>
         <div className="hero-info">
-          <span className="badge">Nv {m.level ?? 1} · Classe {m.class_level ?? 1}</span>{' '}
+          <span className="badge">Nv {m.level ?? 1} · Classe {m.class_level ?? 1}{d.subclass || m.subclass_level ? ` · Subclasse ${m.subclass_level ?? 1}` : ''}</span>{' '}
           <CoinBadge coins={char.coins} />
           <h2>{d.name || 'Sem nome'}</h2>
-          <p className="muted">{[d.race, d.class, d.place].filter(Boolean).join(' · ') || 'Preencha a aba Ficha'}</p>
+          <p className="muted">{[d.race, classText(d), d.place].filter(Boolean).join(' · ') || 'Preencha a aba Ficha'}</p>
+          <XpBar m={m} compact />
           {(m.elements || m.blessing || m.curse) && (
             <p className="small">
               {m.elements && <span className="chip">✦ {m.elements}</span>}

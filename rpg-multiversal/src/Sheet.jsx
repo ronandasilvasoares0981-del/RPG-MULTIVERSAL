@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
-import { cacheGet, cacheSet, defaultData, exportSheet, parseImport, useInstall } from './lib'
+import { cacheGet, cacheSet, defaultData, exportSheet, parseImport, useInstall, classText } from './lib'
 import { formatRoll, roll } from './dice'
 import { effectiveAttrs } from './bars'
 import { Modal } from './ui'
@@ -292,7 +292,7 @@ export default function Sheet({ id, profile, online }) {
         <button type="button" className="btn small menu-btn" onClick={() => setMenu(true)} aria-label="Abrir menu da ficha" aria-expanded={menu}>☰</button>
         <div className="subbar-title">
           <strong>{d.name || 'Sem nome'}{char.is_npc && <span className="badge">NPC</span>}</strong>
-          <span>{[d.race, d.class].filter(Boolean).join(' · ') || 'Preencha raça e classe'} · {cur?.[1]}</span>
+          <span>{[d.race, classText(d)].filter(Boolean).join(' · ') || 'Preencha raça e classe'} · {cur?.[1]}</span>
         </div>
         <span className="save-state">{statusTxt}</span>
       </div>

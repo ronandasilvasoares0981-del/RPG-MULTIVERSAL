@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { supabase } from '../supabase'
 import { ATTR_GROUPS, resizeImage } from '../lib'
 import AttrTiles from '../AttrTiles'
+import XpBar from '../XpBar'
 import { Field, Num, Section } from '../ui'
 
 export default function FichaTab({ ctx }) {
@@ -50,14 +51,23 @@ export default function FichaTab({ ctx }) {
           <Field label="Idade" value={d.age} onChange={(v) => setD('age', v)} locked={!canEdit} />
           <Field label="Raça" value={d.race} onChange={(v) => setD('race', v)} locked={!canEdit} placeholder="Ex.: Semi-Deusa" />
           <Field label="Classe" value={d.class} onChange={(v) => setD('class', v)} locked={!canEdit} />
+          <Field label="Subclasse" value={d.subclass} onChange={(v) => setD('subclass', v)} locked={!canEdit} placeholder="Ex.: Cavaleiro Rúnico" />
           <Field label="Local" value={d.place} onChange={(v) => setD('place', v)} locked={!canEdit} />
         </div>
       </Section>
 
       <Section title="Reservado ao mestre">
-        <div className="grid two">
+        <div className="grid three levels">
           <Num label="Level" value={m.level} onChange={(v) => setM('level', v)} locked={!master} lockNote />
           <Num label="Level da Classe" value={m.class_level} onChange={(v) => setM('class_level', v)} locked={!master} lockNote />
+          <Num label="Level da Subclasse" value={m.subclass_level} onChange={(v) => setM('subclass_level', v)} locked={!master} lockNote />
+        </div>
+        <div className="grid two">
+          <Num label="XP atual" value={m.xp} onChange={(v) => setM('xp', Math.max(0, v))} locked={!master} lockNote />
+          <Num label="XP para o próximo level" value={m.xp_next} onChange={(v) => setM('xp_next', Math.max(0, v))} locked={!master} lockNote />
+        </div>
+        <XpBar m={m} master={master} onChange={(patch) => setCol('master_data', (cur) => ({ ...cur, ...patch }))} />
+        <div className="grid two">
           <Field label="Benção" value={m.blessing} onChange={(v) => setM('blessing', v)} locked={!master} lockNote textarea rows={2} />
           <Field label="Maldição" value={m.curse} onChange={(v) => setM('curse', v)} locked={!master} lockNote textarea rows={2} />
         </div>

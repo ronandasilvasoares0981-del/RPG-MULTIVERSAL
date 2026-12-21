@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { FX_BUFF, FX_DEBUFF, fxLabel } from './lib'
 
 const INT = /^\s*-?\d+\s*$/
@@ -42,22 +42,24 @@ export function Field({ label, value, onChange, locked, textarea, type = 'text',
 }
 
 export function Num({ label, value, onChange, locked, lockNote }) {
+  const id = useId()
+  // <div> e não <label>: dentro de um <label>, qualquer clique no rótulo ou no espaço vazio aciona o primeiro botão (o "−")
   return (
-    <label className={'field' + (locked ? ' locked' : '')}>
+    <div className={'field' + (locked ? ' locked' : '')}>
       <span>
-        {label}
+        <label htmlFor={id}>{label}</label>
         {lockNote && <em title="Só o mestre edita"> 🔒</em>}
       </span>
       {locked ? (
-        <input type="text" value={value ?? 0} disabled />
+        <input id={id} type="text" value={value ?? 0} disabled />
       ) : (
         <span className="num-step">
           <button type="button" className="btn small" onClick={() => onChange((Number(value) || 0) - 1)} aria-label={`${label} menos 1`}>−</button>
-          <NumInput value={value ?? 0} onCommit={onChange} aria-label={label} />
+          <NumInput id={id} value={value ?? 0} onCommit={onChange} />
           <button type="button" className="btn small" onClick={() => onChange((Number(value) || 0) + 1)} aria-label={`${label} mais 1`}>+</button>
         </span>
       )}
-    </label>
+    </div>
   )
 }
 

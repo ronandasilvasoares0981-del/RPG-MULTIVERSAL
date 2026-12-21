@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
-import { charName, defaultData, uid } from './lib'
+import { charName, defaultData, uid, classText } from './lib'
 import { Empty, Modal, Section } from './ui'
 import { BARS } from './bars'
 import CardEditor from './CardEditor'
@@ -76,7 +76,7 @@ function Fichas({ profile }) {
           <div className="grow">
             <b>{charName(c)}</b>{c.is_npc && <span className="badge">NPC</span>}
             <div className="muted small">
-              {[c.data?.race, c.data?.class].filter(Boolean).join(' · ') || '—'} · Nv {c.master_data?.level ?? 1}
+              {[c.data?.race, classText(c.data)].filter(Boolean).join(' · ') || '—'} · Nv {c.master_data?.level ?? 1}
               {!c.is_npc && ` · player: ${ownerName(c.owner_id)}`}
             </div>
           </div>

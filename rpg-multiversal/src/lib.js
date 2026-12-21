@@ -153,3 +153,14 @@ export function parseImport(text) {
   if (!o || o.app !== 'rpg-multiversal' || typeof o.data !== 'object') throw new Error('Esse arquivo não é uma ficha do RPG Multiversal.')
   return o
 }
+
+// ---------- classe / subclasse e XP ----------
+export const classText = (d) => [d?.class, d?.subclass].filter(Boolean).join(' · ')
+/** XP: master_data.xp (atual) e master_data.xp_next (quanto falta para o próximo level). */
+export const xpInfo = (m) => {
+  const xp = Math.max(0, Number(m?.xp) || 0)
+  const next = Math.max(0, Number(m?.xp_next) || 0)
+  const pct = next > 0 ? Math.min(100, Math.round((xp / next) * 100)) : 0
+  return { xp, next, pct, ready: next > 0 && xp >= next }
+}
+

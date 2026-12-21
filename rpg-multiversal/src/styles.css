@@ -591,3 +591,18 @@ label.check span { flex: 1; }
 .attr-tile h4 { flex-wrap: wrap; row-gap: 4px; min-width: 0; }
 .attr-total { min-width: 0; }
 .attr-total input { width: 52px; flex: 0 0 auto; }
+
+/* rótulo do campo numérico (Num) */
+.field > span > label { cursor: pointer; }
+/* barra de XP */
+.xp { display: grid; gap: 6px; margin: 8px 0; }
+.xp-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 0.85rem; color: var(--muted); }
+.xp-top strong { color: #9fd3ff; font-size: 0.95rem; }
+.xp-track { height: 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(120, 180, 255, 0.35); overflow: hidden; }
+.xp-track i { display: block; height: 100%; background: linear-gradient(90deg, #3a7bd5, #6fc3ff); box-shadow: 0 0 10px rgba(111, 195, 255, 0.6); transition: width 0.4s ease; }
+.xp-compact { max-width: 360px; }
+.xp-compact .xp-track { height: 9px; }
+.xp-ready { color: var(--gold); font-weight: 600; }
+.xp-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.xp-actions input { width: 130px; flex: 0 0 auto; }
+@media (prefers-reduced-motion: reduce) { .xp-track i { transition: none; } }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
-import { cacheGet, cacheSet, defaultData } from './lib'
+import { cacheGet, cacheSet, defaultData, classText } from './lib'
 
 export default function Dashboard({ profile, online }) {
   const [list, setList] = useState(null)
@@ -47,7 +47,7 @@ export default function Dashboard({ profile, online }) {
             <div>
               <b>{c.data?.name || 'Sem nome'}</b>
               <div className="muted small">
-                {[c.data?.race, c.data?.class].filter(Boolean).join(' · ') || 'Sem raça/classe'}
+                {[c.data?.race, classText(c.data)].filter(Boolean).join(' · ') || 'Sem raça/classe'}
               </div>
               <div className="muted small">
                 Nv {c.master_data?.level ?? 1}{c.is_npc ? ' · NPC' : ''}
