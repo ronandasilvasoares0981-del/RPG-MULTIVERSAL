@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase'
-import { ATTR_GROUPS, charName } from './lib'
+import { ATTR_GROUPS, charName, npcLabel } from './lib'
 import { attrBonus } from './bars'
 import { Empty, NumInput, Section } from './ui'
 
@@ -16,7 +16,7 @@ export default function MasterStatus() {
   const [busy, setBusy] = useState({})
 
   const loadChars = useCallback(() => {
-    supabase.from('characters').select('id,data,is_npc').order('created_at').then(({ data, error }) => {
+    supabase.from('characters').select('id,data,is_npc,master_data').order('created_at').then(({ data, error }) => {
       if (error) return setErr(error.message)
       setChars(data || [])
     })
@@ -30,8 +30,12 @@ export default function MasterStatus() {
     loadChars()
     const ch = supabase
       .channel('master-status')
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'characters' }, (p) =>
-        setChars((l) => l.map((x) => (x.id === p.new.id ? { ...x, data: p.new.data, is_npc: p.new.is_npc } : x))))
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'characters' }, (p) => {
+        // o aviso pode vir incompleto: busca a linha de novo
+        supabase.from('characters').select('id,data,is_npc,master_data').eq('id', p.new.id).maybeSingle().then(({ data }) => {
+          if (data) setChars((l) => l.map((x) => (x.id === data.id ? data : x)))
+        })
+      })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'characters' }, loadChars)
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'characters' }, loadChars)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'effects' }, () => loadEffects())
@@ -72,7 +76,7 @@ export default function MasterStatus() {
       <div className="stack">
         <label className="field"><span>Personagem</span>
           <select value={sel} onChange={(e) => setSel(e.target.value)}>
-            {chars.map((x) => <option key={x.id} value={x.id}>{charName(x)}{x.is_npc ? ' (NPC)' : ''}</option>)}
+            {chars.map((x) => <option key={x.id} value={x.id}>{charName(x)}{x.is_npc ? ` (${npcLabel(x)})` : ''}</option>)}
           </select>
         </label>
         {err && <p className="notice">{err}</p>}

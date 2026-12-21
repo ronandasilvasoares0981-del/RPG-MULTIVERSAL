@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
-import { cacheGet, cacheSet, defaultData, exportSheet, parseImport, useInstall, classText } from './lib'
+import { cacheGet, cacheSet, defaultData, exportSheet, parseImport, useInstall, classText, NPC_TYPES, npcLabel, npcType } from './lib'
 import { formatRoll, roll } from './dice'
 import { effectiveAttrs } from './bars'
-import { Modal } from './ui'
+import { Modal, NpcBadge } from './ui'
 import GeralTab from './tabs/GeralTab'
 import FichaTab from './tabs/FichaTab'
 import SistemaTab from './tabs/SistemaTab'
@@ -12,6 +12,7 @@ import LojaTab from './tabs/LojaTab'
 import ItensTab from './tabs/ItensTab'
 import DadosTab, { RollResult } from './tabs/DadosTab'
 import CartaoTab from './tabs/CartaoTab'
+import HistoriaTab from './tabs/HistoriaTab'
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
@@ -31,6 +32,7 @@ export function merge3(base, mine, theirs) {
 const SECTIONS = [
   ['geral', 'Visão geral', 's-geral'],
   ['ficha', 'Ficha', 's-info'],
+  ['historia', 'História', 's-historico'],
   ['sistema', 'Sistema', 's-sistema'],
   ['skills', 'Skills', 's-skills'],
   ['loja', 'Loja', 's-loja'],
@@ -142,23 +144,39 @@ export default function Sheet({ id, profile, online }) {
     if (char && online) cacheSet('sheet:' + id, { char, effects, draws })
   }, [char, effects, draws, online, id])
 
-  // tempo real
+  // tempo real: o aviso do Supabase é só um SINAL de que a ficha mudou. Ele pode chegar incompleto
+  // (fichas grandes vêm sem algumas colunas), então sempre buscamos a ficha inteira de novo.
+  const refreshT = useRef(null)
+  const busy = () => Object.keys(pending.current).length > 0 || !!timer.current || saving.current
+  const refresh = useCallback(async () => {
+    clearTimeout(refreshT.current)
+    // editando ou salvando agora: tenta daqui a pouco (o salvamento já mescla com a versão nova)
+    if (busy()) { refreshT.current = setTimeout(refresh, 800); return }
+    const { data } = await supabase.from('characters').select('*').eq('id', id).maybeSingle()
+    if (!data || data.version <= ver.current) return
+    if (busy()) { refreshT.current = setTimeout(refresh, 800); return }
+    charRef.current = data
+    ver.current = data.version
+    setChar(data)
+  }, [id])
+
   useEffect(() => {
     if (!online) return
     const ch = supabase
       .channel('sheet-' + id)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'characters', filter: 'id=eq.' + id }, (p) => {
-        if (p.new.version > ver.current && !Object.keys(pending.current).length && !timer.current && !saving.current) {
-          charRef.current = p.new
-          ver.current = p.new.version
-          setChar(p.new)
-        }
+        if (p.new?.version && p.new.version <= ver.current) return // é o eco do nosso próprio salvamento
+        clearTimeout(refreshT.current)
+        refreshT.current = setTimeout(refresh, 250) // junta vários avisos seguidos numa busca só
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'effects', filter: 'character_id=eq.' + id }, reloadLists)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'card_draws', filter: 'character_id=eq.' + id }, reloadLists)
-      .subscribe()
-    return () => { supabase.removeChannel(ch) }
-  }, [id, online, reloadLists])
+      .subscribe((st) => { if (st === 'SUBSCRIBED') refresh() }) // reconectou: pode ter perdido avisos
+    // voltou para a aba / o celular acordou: confere se mudou algo
+    const wake = () => { if (document.visibilityState === 'visible') { refresh(); reloadLists() } }
+    document.addEventListener('visibilitychange', wake)
+    return () => { clearTimeout(refreshT.current); document.removeEventListener('visibilitychange', wake); supabase.removeChannel(ch) }
+  }, [id, online, reloadLists, refresh])
 
   // salvamento automático com bloqueio otimista (coluna "version").
   // Se o mestre e o player mexerem na ficha ao mesmo tempo, as mudanças são
@@ -211,6 +229,12 @@ export default function Sheet({ id, profile, online }) {
 
   const setCol = (col, val) => {
     const cur = charRef.current
+    // proteção: se a coluna não veio do servidor, recarrega em vez de salvar algo pela metade
+    if (typeof val === 'function' && ['data', 'master_data', 'skills', 'bars'].includes(col) && (cur[col] == null || typeof cur[col] !== 'object')) {
+      setStatus('⚠ Ficha incompleta — recarregando')
+      load()
+      return
+    }
     const next = { ...cur, [col]: typeof val === 'function' ? val(cur[col]) : val }
     if (!(col in base.current)) base.current[col] = cur[col]
     charRef.current = next
@@ -291,7 +315,7 @@ export default function Sheet({ id, profile, online }) {
       <div className="subbar">
         <button type="button" className="btn small menu-btn" onClick={() => setMenu(true)} aria-label="Abrir menu da ficha" aria-expanded={menu}>☰</button>
         <div className="subbar-title">
-          <strong>{d.name || 'Sem nome'}{char.is_npc && <span className="badge">NPC</span>}</strong>
+          <strong>{d.name || 'Sem nome'}<NpcBadge c={char} /></strong>
           <span>{[d.race, classText(d)].filter(Boolean).join(' · ') || 'Preencha raça e classe'} · {cur?.[1]}</span>
         </div>
         <span className="save-state">{statusTxt}</span>
@@ -323,9 +347,21 @@ export default function Sheet({ id, profile, online }) {
       )}
 
       <div className="sheet-body">
-        {char.is_npc && <p className="notice">NPC — {isMaster ? 'só você (mestre) edita.' : 'compartilhado pelo mestre, somente leitura.'}</p>}
+        {char.is_npc && (
+          <div className="notice npc-bar">
+            <span>{npcLabel(char)} — {isMaster ? 'só você (mestre) edita.' : 'compartilhado pelo mestre, somente leitura.'}</span>
+            {master && (
+              <label className="inline">Tipo
+                <select value={npcType(char)} onChange={(e) => setCol('master_data', (cur) => ({ ...(cur || {}), npc_type: e.target.value }))} style={{ width: 'auto' }}>
+                  {NPC_TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
+        )}
         {tab === 'geral' && <GeralTab ctx={ctx} />}
         {tab === 'ficha' && <FichaTab ctx={ctx} />}
+        {tab === 'historia' && <HistoriaTab ctx={ctx} />}
         {tab === 'sistema' && <SistemaTab ctx={ctx} />}
         {tab === 'skills' && <SkillsTab ctx={ctx} />}
         {tab === 'loja' && <LojaTab ctx={ctx} />}

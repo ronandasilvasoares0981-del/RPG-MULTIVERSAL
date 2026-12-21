@@ -148,6 +148,17 @@ declare
   privileged boolean;
 begin
   privileged := coalesce(current_setting('app.bypass', true), '') = '1' or is_master();
+  -- proteção contra ficha "esvaziada": um aparelho que recebeu a ficha incompleta não pode salvar por cima
+  if coalesce(current_setting('app.bypass', true), '') <> '1' and jsonb_typeof(old.data) = 'object' then
+    if (old.data ? 'name') and (new.data is null or jsonb_typeof(new.data) <> 'object' or not (new.data ? 'name')) then
+      raise exception 'A ficha chegou incompleta (sem o nome) e não foi salva. Recarregue a página.';
+    end if;
+    if (select count(*) from jsonb_object_keys(old.data)) >= 4
+       and jsonb_typeof(new.data) = 'object'
+       and (select count(*) from jsonb_object_keys(new.data)) * 2 < (select count(*) from jsonb_object_keys(old.data)) then
+      raise exception 'A ficha chegou incompleta e não foi salva (proteção contra perda de dados). Recarregue a página.';
+    end if;
+  end if;
   if not privileged then
     if new.master_data is distinct from old.master_data
        or new.bars is distinct from old.bars

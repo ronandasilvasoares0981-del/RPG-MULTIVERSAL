@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
-import { charName, defaultData, uid, classText } from './lib'
-import { Empty, Modal, Section } from './ui'
+import { charName, defaultData, uid, classText, npcType, NPC_TYPES } from './lib'
+import { Empty, Modal, NpcBadge, Section } from './ui'
 import { BARS } from './bars'
 import CardEditor from './CardEditor'
 import MasterShop from './MasterShop'
@@ -28,10 +28,11 @@ function Fichas({ profile }) {
 
   const ownerName = (id) => players.find((p) => p.id === id)?.display_name || '—'
 
-  const createNpc = async () => {
+  const createNpc = async (type = 'npc') => {
+    const label = NPC_TYPES.find(([k]) => k === type)?.[1] || 'NPC'
     const { data, error } = await supabase
       .from('characters')
-      .insert({ owner_id: null, is_npc: true, data: { ...defaultData(''), name: 'Novo NPC' } })
+      .insert({ owner_id: null, is_npc: true, data: { ...defaultData(''), name: `Novo ${label}` }, master_data: { npc_type: type } })
       .select('id').single()
     if (error) return setErr(error.message)
     location.hash = '#/ficha/' + data.id
@@ -59,13 +60,19 @@ function Fichas({ profile }) {
     }
   }
 
-  const shown = list.filter((c) => (filter === 'todas' ? true : filter === 'npcs' ? c.is_npc : !c.is_npc))
+  const shown = list.filter((c) => (filter === 'todas' ? true : filter === 'players' ? !c.is_npc : npcType(c) === filter))
 
   return (
-    <Section title="Todas as fichas" right={<button className="btn primary" onClick={createNpc}>+ Novo NPC</button>}>
+    <Section title="Todas as fichas" right={(
+      <div className="row wrap">
+        <button className="btn primary" onClick={() => createNpc('npc')}>+ NPC</button>
+        <button className="btn npc-btn-monstro" onClick={() => createNpc('monstro')}>+ Monstro</button>
+        <button className="btn npc-btn-boss" onClick={() => createNpc('boss')}>+ Boss</button>
+      </div>
+    )}>
       {err && <p className="notice">{err}</p>}
       <div className="tabs sub">
-        {[['todas', 'Todas'], ['players', 'Players'], ['npcs', 'NPCs']].map(([k, l]) => (
+        {[['todas', 'Todas'], ['players', 'Players'], ['npc', 'NPCs'], ['monstro', 'Monstros'], ['boss', 'Bosses']].map(([k, l]) => (
           <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>
         ))}
       </div>
@@ -74,7 +81,7 @@ function Fichas({ profile }) {
         <div key={c.id} className="skill">
           <div className="avatar" style={c.photo_url ? { backgroundImage: `url(${c.photo_url})` } : null}>{!c.photo_url && '🛡'}</div>
           <div className="grow">
-            <b>{charName(c)}</b>{c.is_npc && <span className="badge">NPC</span>}
+            <b>{charName(c)}</b><NpcBadge c={c} />
             <div className="muted small">
               {[c.data?.race, classText(c.data)].filter(Boolean).join(' · ') || '—'} · Nv {c.master_data?.level ?? 1}
               {!c.is_npc && ` · player: ${ownerName(c.owner_id)}`}
@@ -148,19 +155,25 @@ function Combate({ profile }) {
   const [err, setErr] = useState('')
 
   const loadChars = useCallback(() => {
-    supabase.from('characters').select('id,data,bars,is_npc').then(({ data }) => setAll(data || []))
+    supabase.from('characters').select('id,data,bars,is_npc,master_data').then(({ data }) => setAll(data || []))
   }, [])
   useEffect(() => {
     loadChars()
     // mantém as barras iguais ao que está nas fichas (mudanças feitas na ficha ou por outro aparelho)
     const ch = supabase
       .channel('combat-chars')
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'characters' }, (p) =>
-        setAll((l) => l.map((x) => (x.id === p.new.id ? { ...x, data: p.new.data, bars: p.new.bars, is_npc: p.new.is_npc } : x))))
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'characters' }, (p) => {
+        // o aviso pode vir incompleto: busca a linha de novo
+        supabase.from('characters').select('id,data,bars,is_npc,master_data').eq('id', p.new.id).maybeSingle().then(({ data }) => {
+          if (data) setAll((l) => l.map((x) => (x.id === data.id ? data : x)))
+        })
+      })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'characters' }, loadChars)
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'characters' }, loadChars)
-      .subscribe()
-    return () => { supabase.removeChannel(ch) }
+      .subscribe((s) => { if (s === 'SUBSCRIBED') loadChars() })
+    const wake = () => { if (document.visibilityState === 'visible') loadChars() }
+    document.addEventListener('visibilitychange', wake)
+    return () => { document.removeEventListener('visibilitychange', wake); supabase.removeChannel(ch) }
   }, [loadChars])
 
   useEffect(() => {
@@ -212,9 +225,9 @@ function Combate({ profile }) {
         <button className="btn primary" onClick={() => next(1)}>Próximo turno ▶</button>
         <button className="btn" onClick={() => change((s) => ({ ...s, turn: 0, entries: s.entries.slice().sort((a, b) => (b.init || 0) - (a.init || 0)) }))}>Ordenar por iniciativa</button>
         <button className="btn danger" onClick={() => { if (confirm('Zerar o combate?')) change(() => ({ round: 1, turn: 0, entries: [] })) }}>Zerar</button>
-        <select value="" style={{ width: 'auto' }} onChange={(e) => { const id = e.target.value; if (id) change((s) => ({ ...s, entries: [...s.entries, { character_id: id, init: 0 }] })) }} aria-label="Adicionar ao combate">
+        <select value="" style={{ width: 'auto' }} onChange={(e) => { const id = e.target.value; const c = all.find((x) => x.id === id); if (id) change((s) => ({ ...s, entries: [...s.entries, { character_id: id, init: 0, name: c?.data?.name || '' }] })) }} aria-label="Adicionar ao combate">
           <option value="">+ Adicionar ao combate…</option>
-          {all.filter((c) => !inCombat.has(c.id)).map((c) => <option key={c.id} value={c.id}>{charName(c)}{c.is_npc ? ' (NPC)' : ''}</option>)}
+          {all.filter((c) => !inCombat.has(c.id)).map((c) => <option key={c.id} value={c.id}>{charName(c)}{c.is_npc ? ` (${NPC_TYPES.find(([k]) => k === npcType(c))?.[1]})` : ''}</option>)}
         </select>
       </div>
       {err && <p className="notice">{err}</p>}
@@ -223,12 +236,12 @@ function Combate({ profile }) {
         const c = byId.get(e.character_id)
         if (!c) return <div key={e.character_id} className="panel muted">Ficha removida</div>
         return (
-          <div key={e.character_id} className={`panel combat-row${i === st.turn ? ' active' : ''}`}>
+          <div key={e.character_id} className={`panel combat-row${i === st.turn ? ' active' : ''}${npcType(c) === 'boss' ? ' is-boss' : ''}`}>
             <div className="combat-head">
               <label className="mini"><span>Iniciativa</span>
                 <input type="number" value={e.init ?? 0} onChange={(ev) => change((s) => ({ ...s, entries: s.entries.map((x, k) => (k === i ? { ...x, init: Number(ev.target.value) || 0 } : x)) }))} />
               </label>
-              <div className="grow"><strong>{charName(c)}</strong>{c.is_npc && <span className="badge">NPC</span>}</div>
+              <div className="grow"><strong>{c.data?.name || e.name || charName(c)}</strong><NpcBadge c={c} />{!c.data?.name && <small className="muted"> (ficha sem nome — abra e confira)</small>}</div>
               <a className="btn small" href={'#/ficha/' + c.id}>Abrir</a>
               <button className="btn small" aria-label="Remover do combate" onClick={() => change((s) => ({ ...s, turn: Math.min(s.turn, Math.max(0, s.entries.length - 2)), entries: s.entries.filter((_, k) => k !== i) }))}>✕</button>
             </div>

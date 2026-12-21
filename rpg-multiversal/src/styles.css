@@ -606,3 +606,24 @@ label.check span { flex: 1; }
 .xp-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .xp-actions input { width: 130px; flex: 0 0 auto; }
 @media (prefers-reduced-motion: reduce) { .xp-track i { transition: none; } }
+
+/* aba História */
+.story-input { min-height: 55vh; line-height: 1.6; font-size: 1rem; }
+.story { max-width: 70ch; line-height: 1.7; font-size: 1.02rem; }
+.story p { margin: 0 0 1em; white-space: pre-wrap; }
+.story-tagline { color: var(--gold); font-style: italic; font-size: 1.08rem; }
+
+/* selo de rank de guilda */
+.guild-badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px; font-weight: 700; font-size: 0.85rem; border: 1px solid currentColor; background: rgba(0, 0, 0, 0.25); white-space: nowrap; }
+.g-f { color: #b8c0cc; } .g-e { color: #4fe39a; } .g-d { color: #4db2ff; } .g-c { color: #c36bff; } .g-b { color: #ffc93d; } .g-a { color: #ff7a5a; }
+.g-s, .g-ss, .g-sss { color: #fff2b0; box-shadow: 0 0 12px rgba(255, 242, 176, 0.45); }
+.g-sss { background: linear-gradient(90deg, rgba(255, 242, 176, 0.18), rgba(217, 164, 65, 0.25)); }
+
+/* tipo de NPC */
+.badge.npc-monstro { color: #ff9a6b; border-color: #ff9a6b; background: rgba(255, 120, 70, 0.12); }
+.badge.npc-boss { color: #ffd76b; border-color: #c36bff; background: linear-gradient(90deg, rgba(195, 107, 255, 0.25), rgba(255, 215, 107, 0.18)); font-weight: 700; }
+.btn.npc-btn-monstro { border-color: #ff9a6b; color: #ff9a6b; }
+.btn.npc-btn-boss { border-color: #c36bff; color: #ffd76b; }
+.combat-row.is-boss { border-color: #c36bff; box-shadow: 0 0 0 1px rgba(195, 107, 255, 0.35), 0 0 22px rgba(195, 107, 255, 0.18); }
+.npc-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.combat-row.is-boss.active { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(217, 164, 65, 0.55), 0 0 26px rgba(195, 107, 255, 0.3); }

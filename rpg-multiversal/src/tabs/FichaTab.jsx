@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../supabase'
-import { ATTR_GROUPS, resizeImage } from '../lib'
+import { ATTR_GROUPS, GUILD_RANKS, resizeImage } from '../lib'
 import AttrTiles from '../AttrTiles'
 import XpBar from '../XpBar'
 import { Field, Num, Section } from '../ui'
@@ -65,6 +65,16 @@ export default function FichaTab({ ctx }) {
         <div className="grid two">
           <Num label="XP atual" value={m.xp} onChange={(v) => setM('xp', Math.max(0, v))} locked={!master} lockNote />
           <Num label="XP para o próximo level" value={m.xp_next} onChange={(v) => setM('xp_next', Math.max(0, v))} locked={!master} lockNote />
+        </div>
+        <div className="grid two">
+          <Field label="Guilda" value={m.guild} onChange={(v) => setM('guild', v)} locked={!master} lockNote placeholder="Ex.: Guilda dos Aventureiros de Blumund" />
+          <label className={'field' + (!master ? ' locked' : '')}>
+            <span>Rank de guilda<em title="Só o mestre edita"> 🔒</em></span>
+            <select value={m.guild_rank || ''} disabled={!master} onChange={(e) => setM('guild_rank', e.target.value)}>
+              <option value="">Sem rank</option>
+              {GUILD_RANKS.map((r) => <option key={r} value={r}>Rank {r}</option>)}
+            </select>
+          </label>
         </div>
         <XpBar m={m} master={master} onChange={(patch) => setCol('master_data', (cur) => ({ ...cur, ...patch }))} />
         <div className="grid two">

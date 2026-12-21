@@ -60,10 +60,11 @@ export default function CartaoTab({ ctx }) {
                 : <div className="idcard-noimg">🛡</div>}
             </div>
             <div className="idcard-name">{d.name || 'Sem nome'}</div>
-            <div className="idcard-rank">{[d.race, d.class].filter(Boolean).join(' · ') || '—'}</div>
+            <div className="idcard-rank">{[d.race, d.class, d.subclass].filter(Boolean).join(' · ') || '—'}</div>
             <div className="idcard-lines">
               <div><span>Player</span><b>{d.player_name || '—'}</b></div>
               <div><span>Level</span><b>{char.master_data?.level ?? 1} / Classe {char.master_data?.class_level ?? 1}</b></div>
+              <div><span>Guilda</span><b>{char.master_data?.guild_rank ? `Rank ${char.master_data.guild_rank}` : '—'}{char.master_data?.guild ? ` · ${char.master_data.guild}` : ''}</b></div>
               <div><span>Idade</span><b>{d.age || '—'}</b></div>
               <div><span>Local</span><b>{d.place || '—'}</b></div>
               <div><span>Moedas</span><b>{char.coins ?? 0}</b></div>

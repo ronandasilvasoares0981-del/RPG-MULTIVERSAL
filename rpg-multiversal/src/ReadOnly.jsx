@@ -95,6 +95,16 @@ export default function ReadOnly({ token }) {
             {d.items.map((it) => <div key={it.id}><b>{it.name}</b> x{it.qty} <span className="muted small">{it.desc}</span></div>)}
           </section>
         )}
+
+        {(d.story || d.story_tagline) && (
+          <section className="panel">
+            <h3>História</h3>
+            <article className="story">
+              {d.story_tagline && <p className="story-tagline">{d.story_tagline}</p>}
+              {String(d.story || '').split(/\n\s*\n/).filter((p) => p.trim()).map((p, i) => <p key={i}>{p.trim()}</p>)}
+            </article>
+          </section>
+        )}
       </main>
     </div>
   )

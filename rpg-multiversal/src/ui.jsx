@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { FX_BUFF, FX_DEBUFF, fxLabel } from './lib'
+import { FX_BUFF, FX_DEBUFF, fxLabel, npcLabel, npcType } from './lib'
 
 const INT = /^\s*-?\d+\s*$/
 /**
@@ -131,3 +131,11 @@ export function IconPicker({ kind, value, onChange }) {
     </div>
   )
 }
+
+/** Selo do NPC: NPC, Monstro ou Boss. */
+export function NpcBadge({ c }) {
+  const t = npcType(c)
+  if (!t) return null
+  return <span className={`badge npc-${t}`}>{t === 'boss' ? '☠ ' : t === 'monstro' ? '🐾 ' : ''}{npcLabel(c)}</span>
+}
+

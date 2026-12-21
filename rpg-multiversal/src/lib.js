@@ -163,4 +163,10 @@ export const xpInfo = (m) => {
   const pct = next > 0 ? Math.min(100, Math.round((xp / next) * 100)) : 0
   return { xp, next, pct, ready: next > 0 && xp >= next }
 }
+export const GUILD_RANKS = ['F', 'E', 'D', 'C', 'B', 'A', 'S', 'SS', 'SSS']
+
+// ---------- tipo de NPC (fica em master_data.npc_type) ----------
+export const NPC_TYPES = [['npc', 'NPC'], ['monstro', 'Monstro'], ['boss', 'Boss']]
+export const npcType = (c) => (c?.is_npc ? (NPC_TYPES.some(([k]) => k === c?.master_data?.npc_type) ? c.master_data.npc_type : 'npc') : null)
+export const npcLabel = (c) => NPC_TYPES.find(([k]) => k === npcType(c))?.[1] || ''
 

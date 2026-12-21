@@ -7,7 +7,10 @@ const authMsg = (m = '') => {
   if (/email not confirmed/i.test(m)) return 'Confirme seu e-mail antes de entrar (veja a caixa de entrada e o spam).'
   if (/already registered|already exists/i.test(m)) return 'Este e-mail já tem conta. Use “Já tenho conta”.'
   if (/password should be at least/i.test(m)) return 'A senha precisa ter pelo menos 6 caracteres.'
-  if (/rate limit|too many/i.test(m)) return 'Muitas tentativas. Espere um pouco e tente de novo.'
+  if (/email rate limit/i.test(m)) return 'O site atingiu o limite de e-mails de confirmação por hora. Tente de novo mais tarde (ou avise o mestre).'
+  const wait = m.match(/after (\d+) seconds?/i)
+  if (wait) return `Por segurança, espere ${wait[1]} segundos antes de tentar de novo.`
+  if (/rate limit|too many/i.test(m)) return 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.'
   if (/failed to fetch|network/i.test(m)) return 'Sem conexão com o servidor. Verifique a internet.'
   return m
 }

@@ -46,6 +46,7 @@ export default function GeralTab({ ctx }) {
         <div className="hero-info">
           <span className="badge">Nv {m.level ?? 1} · Classe {m.class_level ?? 1}{d.subclass || m.subclass_level ? ` · Subclasse ${m.subclass_level ?? 1}` : ''}</span>{' '}
           <CoinBadge coins={char.coins} />
+          {m.guild_rank && <span className={`guild-badge g-${m.guild_rank.toLowerCase()}`} title={m.guild || 'Rank de guilda'}>Guilda · Rank {m.guild_rank}</span>}
           <h2>{d.name || 'Sem nome'}</h2>
           <p className="muted">{[d.race, classText(d), d.place].filter(Boolean).join(' · ') || 'Preencha a aba Ficha'}</p>
           <XpBar m={m} compact />
