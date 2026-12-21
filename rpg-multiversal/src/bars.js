@@ -72,10 +72,12 @@ export const effectiveBars = (bars, effects) => {
 }
 
 export const pctSigned = (cur, max) => (max > 0 ? Math.min(100, Math.round((cur / max) * 100)) || 0 : 0)
-export const adjustBar = (bar, delta) => ({ ...bar, cur: clamp(bar.cur + delta, BAR_MIN, bar.max) })
+export const adjustBar = (bar, delta, cap = bar.max) => ({ ...bar, cur: clamp((Number(bar.cur) || 0) + delta, BAR_MIN, cap) })
+/** Máximo real de uma barra (base + estados). */
+export const barCap = (key, bar, effects) => effectiveBars({ [key]: bar }, effects)[key].max
 export const setBarMax = (bar, max) => {
   const m = Math.max(0, Math.floor(max) || 0)
-  return { ...bar, cur: Math.min(bar.cur, m), max: m }
+  return { ...bar, cur: Math.min(Number(bar.cur) || 0, m), max: m }
 }
 
 // ---------- estados visuais especiais (imagens 9 em diante) ----------

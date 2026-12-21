@@ -1,4 +1,29 @@
+import { useState } from 'react'
 import { FX_BUFF, FX_DEBUFF, fxLabel } from './lib'
+
+const INT = /^\s*-?\d+\s*$/
+/**
+ * Campo numérico que aceita apagar e digitar negativo sem "pular" para 0.
+ * live: envia a cada número válido digitado; senão só ao sair do campo / Enter.
+ */
+export function NumInput({ value, onCommit, live = true, disabled, ...rest }) {
+  const [draft, setDraft] = useState(null)
+  const commit = (s) => { if (INT.test(s)) { const n = parseInt(s, 10); if (n !== Number(value)) onCommit(n) } }
+  return (
+    <input
+      {...rest}
+      type="text"
+      inputMode="numeric"
+      autoComplete="off"
+      disabled={disabled}
+      value={draft ?? String(value ?? 0)}
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => { const s = e.target.value.replace(/[^\d-]/g, ''); setDraft(s); if (live) commit(s) }}
+      onBlur={() => { if (draft !== null) { if (!live) commit(draft); setDraft(null) } }}
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setDraft(null); e.currentTarget.blur() } }}
+    />
+  )
+}
 
 export function Field({ label, value, onChange, locked, textarea, type = 'text', placeholder, rows = 3, lockNote }) {
   return (
@@ -23,12 +48,15 @@ export function Num({ label, value, onChange, locked, lockNote }) {
         {label}
         {lockNote && <em title="Só o mestre edita"> 🔒</em>}
       </span>
-      <input
-        type="number"
-        value={value ?? 0}
-        disabled={locked}
-        onChange={(e) => onChange(e.target.value === '' ? 0 : Number(e.target.value))}
-      />
+      {locked ? (
+        <input type="text" value={value ?? 0} disabled />
+      ) : (
+        <span className="num-step">
+          <button type="button" className="btn small" onClick={() => onChange((Number(value) || 0) - 1)} aria-label={`${label} menos 1`}>−</button>
+          <NumInput value={value ?? 0} onCommit={onChange} aria-label={label} />
+          <button type="button" className="btn small" onClick={() => onChange((Number(value) || 0) + 1)} aria-label={`${label} mais 1`}>+</button>
+        </span>
+      )}
     </label>
   )
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import { charName, defaultData, uid } from './lib'
 import { Empty, Modal, Section } from './ui'
-import { BARS, adjustBar } from './bars'
+import { BARS } from './bars'
 import CardEditor from './CardEditor'
 import MasterShop from './MasterShop'
 
@@ -137,14 +137,32 @@ function Rolagens() {
   )
 }
 
+const bar = (c, k) => ({ cur: Number(c?.bars?.[k]?.cur) || 0, max: Number(c?.bars?.[k]?.max) || 100 })
+
 /* ---------- Combate ---------- */
 function Combate({ profile }) {
   const [st, setSt] = useState(null)
   const [all, setAll] = useState([])
   const saveT = useRef(null)
+  const [err, setErr] = useState('')
+
+  const loadChars = useCallback(() => {
+    supabase.from('characters').select('id,data,bars,is_npc').then(({ data }) => setAll(data || []))
+  }, [])
+  useEffect(() => {
+    loadChars()
+    // mantém as barras iguais ao que está nas fichas (mudanças feitas na ficha ou por outro aparelho)
+    const ch = supabase
+      .channel('combat-chars')
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'characters' }, (p) =>
+        setAll((l) => l.map((x) => (x.id === p.new.id ? { ...x, data: p.new.data, bars: p.new.bars, is_npc: p.new.is_npc } : x))))
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'characters' }, loadChars)
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'characters' }, loadChars)
+      .subscribe()
+    return () => { supabase.removeChannel(ch) }
+  }, [loadChars])
 
   useEffect(() => {
-    supabase.from('characters').select('id,data,bars,is_npc').then(({ data }) => setAll(data || []))
     supabase.from('combat_state').select('*').eq('owner_id', profile.id).maybeSingle().then(({ data }) =>
       setSt(data ? { round: data.round, turn: data.turn, entries: data.entries || [] } : { round: 1, turn: 0, entries: [] }))
   }, [profile.id])
@@ -156,10 +174,21 @@ function Combate({ profile }) {
     return n
   })
 
+  // soma/subtrai no servidor (atômico: não apaga outras mudanças e respeita o máximo com buffs)
   const adjust = async (c, key, delta) => {
-    const nb = adjustBar(c.bars[key], delta)
-    setAll((l) => l.map((x) => (x.id === c.id ? { ...x, bars: { ...x.bars, [key]: nb } } : x)))
-    await supabase.from('characters').update({ bars: { ...c.bars, [key]: nb } }).eq('id', c.id)
+    setAll((l) => l.map((x) => {
+      if (x.id !== c.id) return x
+      const b = bar(x, key)
+      return { ...x, bars: { ...(x.bars || {}), [key]: { ...b, cur: b.cur + delta } } }
+    }))
+    const { data, error } = await supabase.rpc('master_bar', { p_char: c.id, p_key: key, p_delta: delta })
+    if (error) {
+      setErr(/master_bar/.test(error.message) ? 'Rode o arquivo sql/migracao-mestre.sql no Supabase para ativar estes botões.' : error.message)
+      loadChars()
+      return
+    }
+    setErr('')
+    setAll((l) => l.map((x) => (x.id === c.id ? { ...x, bars: data } : x)))
   }
 
   if (!st) return <p className="muted">Carregando…</p>
@@ -187,6 +216,7 @@ function Combate({ profile }) {
           {all.filter((c) => !inCombat.has(c.id)).map((c) => <option key={c.id} value={c.id}>{charName(c)}{c.is_npc ? ' (NPC)' : ''}</option>)}
         </select>
       </div>
+      {err && <p className="notice">{err}</p>}
       {st.entries.length === 0 && <Empty>Adicione personagens e NPCs ao combate para controlar iniciativa e barras.</Empty>}
       {st.entries.map((e, i) => {
         const c = byId.get(e.character_id)
@@ -208,7 +238,7 @@ function Combate({ profile }) {
                   <div className="cbar-ctl">
                     <button className="btn small" onClick={() => adjust(c, b.key, -5)}>−5</button>
                     <button className="btn small" onClick={() => adjust(c, b.key, -1)}>−1</button>
-                    <strong>{c.bars[b.key].cur}/{c.bars[b.key].max}</strong>
+                    <strong>{bar(c, b.key).cur}/{bar(c, b.key).max}</strong>
                     <button className="btn small" onClick={() => adjust(c, b.key, 1)}>+1</button>
                     <button className="btn small" onClick={() => adjust(c, b.key, 5)}>+5</button>
                   </div>

@@ -76,7 +76,7 @@ export default function App() {
         <a href="#/" className="brand">⚔ RPG Multiversal</a>
         <nav>
           <a href="#/" className={parts.length === 0 || parts[0] === 'ficha' ? 'on' : ''}>Fichas</a>
-          <a href="#/mapa" className={parts[0] === 'mapa' ? 'on' : ''}>Mapa</a>
+          <a href="#/mapa" className={'nav-ic' + (parts[0] === 'mapa' ? ' on' : '')}><img src="/ui/s-mapa.webp" alt="" width="18" height="18" />Mapa</a>
           <a href="#/party" className={parts[0] === 'party' ? 'on' : ''}>Party</a>
           {isMaster && <a href="#/mestre" className={parts[0] === 'mestre' ? 'on' : ''}>Mestre</a>}
         </nav>

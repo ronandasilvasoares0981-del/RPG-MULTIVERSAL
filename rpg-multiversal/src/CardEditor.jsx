@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
-import { RANKS } from './lib'
+import { RANKS, resizeImage } from './lib'
 import ModsEditor from './ModsEditor'
 import { Empty, IconPicker, Section } from './ui'
 import { PART_KINDS, REWARD_KINDS, RARITIES, SKILL_KINDS, cleanPayload, defaultWeight, rarityInfo, rewardSummary, roman } from './tarot'
@@ -107,6 +107,38 @@ function RewardRow({ r, chance, onChange, onRemove }) {
   )
 }
 
+function CardArt({ value, onChange }) {
+  const ref = useRef(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const pick = async (e) => {
+    const f = e.target.files?.[0]
+    e.target.value = ''
+    if (!f) return
+    setBusy(true); setErr('')
+    try {
+      const blob = await resizeImage(f, 900)
+      const path = `cards/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`
+      const { error } = await supabase.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg' })
+      if (error) throw error
+      onChange(supabase.storage.from('photos').getPublicUrl(path).data.publicUrl)
+    } catch (er) { setErr(er.message) }
+    setBusy(false)
+  }
+  return (
+    <div className="field">
+      <span>Arte da carta</span>
+      <div className="row art-pick">
+        {value ? <img className="art-thumb" src={value} alt="" /> : <span className="art-thumb ph">—</span>}
+        <input ref={ref} type="file" accept="image/*" hidden onChange={pick} />
+        <button type="button" className="btn small" disabled={busy} onClick={() => ref.current?.click()}>{busy ? 'Enviando…' : value ? 'Trocar' : 'Enviar'}</button>
+        {value && <button type="button" className="btn small" onClick={() => onChange('')}>Remover</button>}
+      </div>
+      {err && <small className="notice">{err}</small>}
+    </div>
+  )
+}
+
 const newCard = (pos) => ({ name: '', description: '', image: '', position: pos, active: true, price: null, pity_lendario: 100, pity_mitico: 0, pity_visivel: true })
 const newReward = () => ({ kind: 'nada', rarity: 'comum', weight: 60, name: 'Nada acontece', description: '', payload: {} })
 
@@ -191,25 +223,36 @@ export default function CardEditor() {
     return (
       <Section title={card.id ? 'Editar carta' : 'Nova carta'}>
         <div className="stack">
-          <div className="row wrap">
-            <label className="inline">Nº <input type="number" min="1" style={{ width: 70 }} value={card.position} onChange={(e) => setCard({ position: e.target.value })} /> <span className="muted">({roman(card.position)})</span></label>
-            <input placeholder="Nome da carta" value={card.name} onChange={(e) => setCard({ name: e.target.value })} />
-            <label className="inline"><input type="checkbox" checked={card.active} onChange={(e) => setCard({ active: e.target.checked })} style={{ width: 'auto' }} /> ativa</label>
+          <div className="card-form">
+            <label className="field"><span>Número da carta</span>
+              <input type="number" min="1" value={card.position} onChange={(e) => setCard({ position: e.target.value })} />
+              <small className="hint">Ordem e numeral da carta: {roman(card.position) || '—'}</small>
+            </label>
+            <label className="field"><span>Nome</span>
+              <input value={card.name} onChange={(e) => setCard({ name: e.target.value })} placeholder="The Earth" />
+            </label>
+            <label className="field"><span>Preço da aposta (moedas)</span>
+              <input type="number" min="0" placeholder="vazio" value={card.price ?? ''} onChange={(e) => setCard({ price: e.target.value })} />
+              <small className="hint">Vazio = player não compra (só você libera giros). 0 = grátis.</small>
+            </label>
           </div>
-          <label className="inline">Preço por giro <input type="number" min="0" style={{ width: 100 }} placeholder="vazio" value={card.price ?? ''} onChange={(e) => setCard({ price: e.target.value })} /> moedas
-            <span className="muted small"> (vazio = só o mestre libera · 0 = grátis)</span></label>
-          <textarea rows={2} placeholder="Descrição" value={card.description || ''} onChange={(e) => setCard({ description: e.target.value })} />
-          <input placeholder="URL da arte da carta (opcional)" value={card.image || ''} onChange={(e) => setCard({ image: e.target.value })} />
+          <label className="field"><span>Descrição (o player vê)</span>
+            <textarea rows={2} value={card.description || ''} onChange={(e) => setCard({ description: e.target.value })} />
+          </label>
+          <CardArt value={card.image || ''} onChange={(image) => setCard({ image })} />
 
-          <div className="add-form">
-            <h4>Garantia (pity)</h4>
-            <div className="row wrap">
-              <label className="inline">Lendário a cada <input type="number" min="0" style={{ width: 80 }} value={card.pity_lendario} onChange={(e) => setCard({ pity_lendario: e.target.value })} /> giros</label>
-              <label className="inline">Mítico a cada <input type="number" min="0" style={{ width: 80 }} value={card.pity_mitico} onChange={(e) => setCard({ pity_mitico: e.target.value })} /> giros</label>
-              <label className="inline"><input type="checkbox" checked={card.pity_visivel} onChange={(e) => setCard({ pity_visivel: e.target.checked })} style={{ width: 'auto' }} /> player vê o contador</label>
-            </div>
-            <span className="muted small">0 = sem garantia. A garantia só vale se a carta tiver recompensas dessa raridade.</span>
+          <div className="card-form two">
+            <label className="field"><span>Garantia de Lendário (giros)</span>
+              <input type="number" min="0" value={card.pity_lendario} onChange={(e) => setCard({ pity_lendario: e.target.value })} />
+              <small className="hint">Ex.: 100 = o 100º giro sem Lendário (ou melhor) é um Lendário garantido. 0 = sem garantia. Só vale se a carta tiver recompensa Lendária.</small>
+            </label>
+            <label className="field"><span>Garantia de Mítico (giros)</span>
+              <input type="number" min="0" value={card.pity_mitico} onChange={(e) => setCard({ pity_mitico: e.target.value })} />
+              <small className="hint">Igual, mas para Mítico. 0 = sem garantia. Se as duas coincidirem, o Mítico vem primeiro.</small>
+            </label>
           </div>
+          <label className="check"><input type="checkbox" checked={card.pity_visivel} onChange={(e) => setCard({ pity_visivel: e.target.checked })} /><span>Jogadores veem o contador da garantia (desmarque para manter secreto; 0 giros = garantia desligada)</span></label>
+          <label className="check"><input type="checkbox" checked={card.active} onChange={(e) => setCard({ active: e.target.checked })} /><span>Liberada (jogadores veem a carta e, se ela tiver preço, podem apostar)</span></label>
 
           <h4>Recompensas possíveis</h4>
           {rewards.map((r, i) => (

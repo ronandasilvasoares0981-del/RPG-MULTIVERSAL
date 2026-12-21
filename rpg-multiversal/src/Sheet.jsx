@@ -13,6 +13,21 @@ import ItensTab from './tabs/ItensTab'
 import DadosTab, { RollResult } from './tabs/DadosTab'
 import CartaoTab from './tabs/CartaoTab'
 
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+/** Mescla 3 vias: aplica sobre "theirs" só o que mudou de "base" para "mine". */
+export function merge3(base, mine, theirs) {
+  if (same(mine, base)) return theirs
+  if (!isObj(mine) || !isObj(base) || !isObj(theirs)) return mine
+  const out = { ...theirs }
+  for (const k of new Set([...Object.keys(base), ...Object.keys(mine)])) {
+    if (same(mine[k], base[k])) continue
+    if (!(k in mine)) delete out[k]
+    else out[k] = merge3(base[k], mine[k], theirs[k])
+  }
+  return out
+}
+
 const SECTIONS = [
   ['geral', 'Visão geral', 's-geral'],
   ['ficha', 'Ficha', 's-info'],
@@ -81,6 +96,8 @@ export default function Sheet({ id, profile, online }) {
   const timer = useRef(null)
   const ver = useRef(0)
   const charRef = useRef(null)
+  const base = useRef({}) // valor de cada coluna no servidor antes das edições pendentes
+  const saving = useRef(false)
 
   const isMaster = profile.role === 'master'
   const isOwner = !!char && char.owner_id === profile.id
@@ -114,6 +131,7 @@ export default function Sheet({ id, profile, online }) {
     charRef.current = c.data
     ver.current = c.data.version
     pending.current = {}
+    base.current = {}
     setChar(c.data); setEffects(e.data || []); setDraws(d.data || [])
   }, [id])
 
@@ -130,7 +148,7 @@ export default function Sheet({ id, profile, online }) {
     const ch = supabase
       .channel('sheet-' + id)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'characters', filter: 'id=eq.' + id }, (p) => {
-        if (p.new.version > ver.current && !Object.keys(pending.current).length && !timer.current) {
+        if (p.new.version > ver.current && !Object.keys(pending.current).length && !timer.current && !saving.current) {
           charRef.current = p.new
           ver.current = p.new.version
           setChar(p.new)
@@ -142,32 +160,51 @@ export default function Sheet({ id, profile, online }) {
     return () => { supabase.removeChannel(ch) }
   }, [id, online, reloadLists])
 
-  // salvamento automático com bloqueio otimista (coluna "version")
+  // salvamento automático com bloqueio otimista (coluna "version").
+  // Se o mestre e o player mexerem na ficha ao mesmo tempo, as mudanças são
+  // mescladas campo a campo (em vez de descartar a edição de quem salvou depois).
   const save = useCallback(async () => {
     timer.current = null
+    if (saving.current) { timer.current = setTimeout(save, 300); return }
     const cols = pending.current
     if (!Object.keys(cols).length) return
+    const bases = {}
+    for (const k of Object.keys(cols)) { bases[k] = base.current[k]; delete base.current[k] }
     pending.current = {}
+    saving.current = true
     setStatus('Salvando…')
-    const { data, error } = await supabase
-      .from('characters')
-      .update(cols)
-      .eq('id', id)
-      .eq('version', ver.current)
-      .select()
-      .maybeSingle()
-    if (error) {
-      setStatus('⚠ ' + error.message)
+    let send = cols
+    let version = ver.current
+    let row = null
+    let err = null
+    for (let i = 0; i < 4 && !row && !err; i++) {
+      const { data, error } = await supabase.from('characters').update(send).eq('id', id).eq('version', version).select().maybeSingle()
+      if (error) { err = error; break }
+      if (data) { row = data; break }
+      // outra pessoa salvou antes: pega a versão nova e reaplica só o que mudou aqui
+      const { data: fresh, error: e2 } = await supabase.from('characters').select('*').eq('id', id).maybeSingle()
+      if (e2 || !fresh) { err = e2 || { message: 'Ficha não encontrada' }; break }
+      send = {}
+      for (const k of Object.keys(cols)) send[k] = merge3(bases[k], cols[k], fresh[k])
+      version = fresh.version
+    }
+    saving.current = false
+    if (err || !row) {
+      setStatus('⚠ ' + (err ? err.message : 'A ficha mudou em outro lugar — recarregada'))
       await load()
       return
     }
-    if (!data) {
-      setStatus('⚠ A ficha mudou em outro lugar — recarregada')
-      await load()
-      return
+    ver.current = row.version
+    const next = { ...row }
+    for (const k of Object.keys(pending.current)) {
+      next[k] = merge3(base.current[k], charRef.current[k], row[k])
+      pending.current[k] = next[k]
+      base.current[k] = row[k]
     }
-    ver.current = data.version
-    if (!Object.keys(pending.current).length) setStatus('Salvo ✓')
+    charRef.current = next
+    setChar(next)
+    if (Object.keys(pending.current).length) { clearTimeout(timer.current); timer.current = setTimeout(save, 300) }
+    else setStatus('Salvo ✓')
   }, [id, load])
 
   useEffect(() => () => { clearTimeout(timer.current); save() }, [save])
@@ -175,6 +212,7 @@ export default function Sheet({ id, profile, online }) {
   const setCol = (col, val) => {
     const cur = charRef.current
     const next = { ...cur, [col]: typeof val === 'function' ? val(cur[col]) : val }
+    if (!(col in base.current)) base.current[col] = cur[col]
     charRef.current = next
     setChar(next)
     pending.current[col] = next[col]
@@ -276,6 +314,7 @@ export default function Sheet({ id, profile, online }) {
               {canEdit && <button type="button" onClick={() => fileRef.current?.click()}><img src="/ui/s-importar.webp" alt="" width="26" height="26" /><span>Importar (JSON)</span></button>}
               <button type="button" onClick={() => { setModal('share'); setMenu(false) }}><img src="/ui/s-link.webp" alt="" width="26" height="26" /><span>Link de leitura</span></button>
               {!install.installed && <button type="button" onClick={() => { setModal('install'); setMenu(false) }}><img src="/ui/s-instalar.webp" alt="" width="26" height="26" /><span>Instalar app</span></button>}
+              <button type="button" onClick={() => { location.hash = '#/mapa' }}><img src="/ui/s-mapa.webp" alt="" width="26" height="26" /><span>Mapa</span></button>
               <button type="button" onClick={() => { location.hash = '#/' }}><img src="/ui/s-voltar.webp" alt="" width="26" height="26" /><span>Voltar às fichas</span></button>
             </div>
             <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={importJson} />

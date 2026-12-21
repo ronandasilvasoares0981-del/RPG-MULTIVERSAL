@@ -1,4 +1,5 @@
-import { BAR_MIN, BAR_SPECIALS, STEPS, adjustBar, barBuffWinner, barHidden, barImageIndex, barSpecial, pctSigned, setBarMax } from './bars'
+import { NumInput } from './ui'
+import { BAR_MIN, BAR_SPECIALS, STEPS, adjustBar, barCap, barBuffWinner, barHidden, barImageIndex, barSpecial, pctSigned, setBarMax } from './bars'
 
 /** Barra com orbe, igual ao RPG de espaço. pctOnly = visão do player (só porcentagem). */
 export function BarMeter({ def, bar, compact, pctOnly, effects }) {
@@ -40,23 +41,23 @@ export function BarMeter({ def, bar, compact, pctOnly, effects }) {
 
 /** Barra com controles do mestre: passos, atual e máximo. */
 export function BarControl({ def, bar, onChange, effects }) {
-  const num = (v) => (v === '' ? 0 : Math.floor(Number(v)) || 0)
+  const cap = barCap(def.key, bar, effects)
   return (
     <div className="bar-card">
       <BarMeter def={def} bar={bar} effects={effects} />
       <div className="steps">
         {STEPS.map((s) => (
-          <button key={s} type="button" className="btn small" onClick={() => onChange(adjustBar(bar, s))} aria-label={`${def.label} ${s > 0 ? '+' : ''}${s}`}>
+          <button key={s} type="button" className="btn small" onClick={() => onChange(adjustBar(bar, s, cap))} aria-label={`${def.label} ${s > 0 ? '+' : ''}${s}`}>
             {s > 0 ? `+${s}` : s}
           </button>
         ))}
       </div>
       <div className="row">
         <label className="mini"><span>Atual</span>
-          <input type="number" value={bar.cur} onChange={(e) => onChange({ ...bar, cur: Math.min(Math.max(BAR_MIN, num(e.target.value)), bar.max) })} />
+          <NumInput value={bar.cur} onCommit={(n) => onChange({ ...bar, cur: Math.min(Math.max(BAR_MIN, n), cap) })} aria-label={`${def.label} atual`} />
         </label>
         <label className="mini"><span>Máximo</span>
-          <input type="number" min="0" value={bar.max} onChange={(e) => onChange(setBarMax(bar, num(e.target.value)))} />
+          <NumInput live={false} value={bar.max} onCommit={(n) => { const nb = setBarMax(bar, n); onChange({ ...nb, cur: Math.min(Number(bar.cur) || 0, barCap(def.key, nb, effects)) }) }} aria-label={`${def.label} máximo`} title="Confirme com Enter ou saindo do campo" />
         </label>
       </div>
     </div>

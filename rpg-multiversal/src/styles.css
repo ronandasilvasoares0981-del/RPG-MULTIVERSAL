@@ -546,3 +546,22 @@ body.atlas-lock { overflow: hidden; }
 .pin:not(.on):not(:hover):not(:focus-visible) .pin-label em,
 .pin:not(.on):not(:hover):not(:focus-visible) .pin-label small { display: none; }
 .pin:hover, .pin:focus-visible { z-index: 8; }
+
+.top nav a.nav-ic { display: inline-flex; align-items: center; gap: 6px; }
+.top nav a.nav-ic img { border-radius: 50%; }
+
+/* campo numérico com − / + (substatus, level) */
+.num-step { display: flex; align-items: stretch; gap: 4px; }
+.num-step input { flex: 1; min-width: 0; text-align: center; }
+.num-step .btn { min-width: 34px; padding-inline: 0; font-size: 1.05rem; }
+
+/* editor de carta (mestre) */
+.card-form { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+.card-form.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.field .hint { color: var(--muted); font-size: 0.78rem; line-height: 1.35; }
+label.check { align-items: flex-start; }
+label.check input { width: auto; flex: 0 0 auto; margin-top: 3px; accent-color: var(--gold); }
+label.check span { flex: 1; }
+.art-pick { align-items: center; gap: 8px; }
+.art-thumb { width: 56px; height: 80px; border-radius: 8px; object-fit: cover; border: 1px solid var(--line); background: var(--panel2); display: grid; place-items: center; color: var(--muted); }
+@media (max-width: 700px) { .card-form, .card-form.two { grid-template-columns: 1fr; } }
