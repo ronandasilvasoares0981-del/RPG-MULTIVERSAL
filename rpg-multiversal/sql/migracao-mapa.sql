@@ -17,7 +17,12 @@ create table if not exists map_markers (
   updated_at timestamptz not null default now()
 );
 create index if not exists map_markers_world on map_markers(world);
-create unique index if not exists map_markers_one_per_char on map_markers(character_id) where character_id is not null;
+-- um ícone por personagem. Precisa ser uma restrição única comum (índice parcial não serve para o "upsert" do Supabase).
+-- Vários marcadores sem personagem continuam permitidos (no Postgres, valores nulos não se repetem entre si).
+drop index if exists map_markers_one_per_char;
+do $$ begin
+  alter table map_markers add constraint map_markers_character_key unique (character_id);
+exception when duplicate_table or duplicate_object then null; end $$;
 
 alter table map_markers enable row level security;
 drop policy if exists map_markers_read on map_markers;

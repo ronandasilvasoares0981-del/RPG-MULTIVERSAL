@@ -52,9 +52,17 @@ drop policy if exists shop_items_write on shop_items;
 create policy shop_items_write on shop_items for all to authenticated using (is_master()) with check (is_master());
 drop policy if exists shop_purchases_select on shop_purchases;
 create policy shop_purchases_select on shop_purchases for select to authenticated using (can_see_character(character_id));
+-- bancos antigos: valores de moedas passam a bigint (1 Ouro Estelar = 10 bilhões de Bronze)
+alter table characters alter column coins type bigint;
+alter table cards alter column price type bigint;
+alter table shop_items alter column price type bigint;
+alter table shop_purchases alter column price type bigint;
+
 -- sem política de escrita em shop_purchases: só buy_item (security definer) grava
 
 -- vitrine: itens ativos + quanto já foi vendido + quanto esta ficha já comprou
+-- bancos antigos: a função devolvia price integer; precisa apagar antes de mudar o tipo de retorno
+drop function if exists shop_overview(uuid);
 create or replace function shop_overview(p_char uuid)
 returns table (id uuid, name text, description text, image text, kind text, category text, price bigint,
                stock integer, max_per_player integer, payload jsonb, sold bigint, mine bigint)
@@ -124,6 +132,8 @@ end $$;
 grant execute on function buy_item(uuid, uuid, integer) to authenticated;
 
 -- mestre: dar, tirar (p_set = false, valor positivo ou negativo) ou definir o saldo (p_set = true)
+-- a versão antiga (integer) ficaria duplicada e o site não saberia qual chamar
+drop function if exists adjust_coins(uuid, integer, boolean);
 create or replace function adjust_coins(p_char uuid, p_amount bigint, p_set boolean default false) returns bigint
 language plpgsql security definer set search_path = public as $$
 declare v bigint;

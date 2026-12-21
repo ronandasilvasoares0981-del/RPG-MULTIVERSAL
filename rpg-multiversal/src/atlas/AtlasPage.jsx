@@ -34,7 +34,7 @@ const RISK = ['', 'Baixo', 'Moderado', 'Alto', 'Severo', 'Extremo']
 const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
 let cache = null
-const loadAtlas = () => (cache ||= fetch('/atlas/atlas.json').then((r) => { if (!r.ok) throw new Error('Não consegui carregar o atlas'); return r.json() }).catch((e) => { cache = null; throw e }))
+const loadAtlas = () => (cache ||= fetch('/atlas/atlas.json?v=3', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error('Não consegui carregar o atlas'); return r.json() }).catch((e) => { cache = null; throw e }))
 
 export const goAtlas = (world, node) => { location.hash = `#/mapa/${world}${node ? `/${node}` : ''}` }
 

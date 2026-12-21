@@ -29,6 +29,7 @@ html { overflow-x: hidden; overflow-x: clip; }
 .bg-layer {
   position: fixed; inset: 0; z-index: -1; pointer-events: none; /* -1: sempre atrás do conteúdo (login, carregando, erro…) */
   background: linear-gradient(rgba(14, 9, 15, 0.72), rgba(14, 9, 15, 0.88)), url('/bg.jpg') center / cover no-repeat, #0e090f;
+  background-image: linear-gradient(rgba(14, 9, 15, 0.72), rgba(14, 9, 15, 0.88)), image-set(url('/bg.webp') type('image/webp'), url('/bg.jpg') type('image/jpeg'));
 }
 #root { position: relative; z-index: 1; }
 a { color: var(--gold); text-decoration: none; }

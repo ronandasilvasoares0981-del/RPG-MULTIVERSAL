@@ -25,7 +25,12 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,jpg,svg,webp}'],
         globIgnores: ['atlas/**'], // 4,7 MB de mapas: só baixam quando alguém abre o Mapa
-        runtimeCaching: [{ urlPattern: ({ url }) => url.pathname.startsWith('/atlas/'), handler: 'CacheFirst', options: { cacheName: 'atlas', expiration: { maxEntries: 30 } } }],
+        runtimeCaching: [
+          // dados do mapa: sempre pega a versão nova quando há internet (sem internet, usa a guardada)
+          { urlPattern: ({ url }) => url.pathname === '/atlas/atlas.json', handler: 'NetworkFirst', options: { cacheName: 'atlas-data', networkTimeoutSeconds: 5 } },
+          // imagens: guardadas; o "?v=" no endereço muda quando um mapa é trocado
+          { urlPattern: ({ url }) => url.pathname.startsWith('/atlas/') && url.pathname !== '/atlas/atlas.json', handler: 'CacheFirst', options: { cacheName: 'atlas-img', expiration: { maxEntries: 40 } } }
+        ],
         navigateFallback: 'index.html',
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024
       }
