@@ -583,3 +583,11 @@ label.check span { flex: 1; }
 .ms-bonus.up { color: #7fd69a; }
 .ms-bonus.down { color: var(--rose); }
 @media (max-width: 900px) { .ms-groups { grid-template-columns: 1fr; } }
+
+/* total do grupo (Físico/Mental/Foco) que o player preenche */
+.attr-total { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-weight: 400; font-size: 0.78rem; color: var(--muted); }
+.attr-total input { width: 58px; padding: 4px 6px; text-align: center; font-weight: 700; color: var(--gold); }
+.attr-total strong { min-width: 28px; text-align: center; color: var(--gold); font-size: 0.95rem; }
+.attr-tile h4 { flex-wrap: wrap; row-gap: 4px; min-width: 0; }
+.attr-total { min-width: 0; }
+.attr-total input { width: 52px; flex: 0 0 auto; }

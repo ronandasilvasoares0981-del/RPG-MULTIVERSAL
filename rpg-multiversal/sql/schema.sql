@@ -106,8 +106,18 @@ begin
     if coalesce(new.data->'attrs', '{}'::jsonb) is distinct from coalesce(old.data->'attrs', '{}'::jsonb) then
       raise exception 'Substatus são reservados ao mestre';
     end if;
+    -- estilos de luta: o player adiciona, edita e remove, mas não mexe no rank
+    -- (estilo novo nasce no F; um estilo que já existia mantém o rank que tinha)
     if coalesce(new.skills->'estilos', '[]'::jsonb) is distinct from coalesce(old.skills->'estilos', '[]'::jsonb) then
-      raise exception 'Estilos de luta são reservados ao mestre';
+      new.skills := jsonb_set(coalesce(new.skills, '{}'::jsonb), '{estilos}', coalesce((
+        select jsonb_agg(case when jsonb_typeof(e.value) = 'object'
+                              then jsonb_set(e.value, '{rank}', to_jsonb(coalesce(
+                                     (select nullif(o.value->>'rank', '') from jsonb_array_elements(
+                                        case when jsonb_typeof(old.skills->'estilos') = 'array' then old.skills->'estilos' else '[]'::jsonb end) o
+                                      where o.value->>'id' = e.value->>'id' limit 1), 'F')))
+                              else e.value end order by e.ord)
+        from jsonb_array_elements(case when jsonb_typeof(new.skills->'estilos') = 'array' then new.skills->'estilos' else '[]'::jsonb end)
+             with ordinality as e(value, ord)), '[]'::jsonb));
     end if;
     foreach k in array array['magias', 'passivas'] loop
       n := jsonb_array_length(coalesce(old.skills->k, '[]'::jsonb));

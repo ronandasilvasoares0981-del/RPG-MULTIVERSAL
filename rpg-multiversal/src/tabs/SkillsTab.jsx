@@ -46,8 +46,10 @@ function SkillList({ ctx, kind }) {
   const [evoFor, setEvoFor] = useState(null)
   const [err, setErr] = useState('')
 
-  // player adiciona magias/passivas (nascem no rank F); estilos de luta e qualquer edição/remoção são do mestre
-  const canAdd = canEdit && (master || kind !== 'estilos')
+  // player adiciona tudo (nasce no rank F). Estilos de luta: o player também edita e remove os seus.
+  // Magias/passivas já colocadas: só o mestre edita/remove. O rank é sempre do mestre (ou de uma evolução).
+  const canAdd = canEdit
+  const canManage = master || (canEdit && kind === 'estilos')
 
   const write = (next) => setCol('skills', (cur) => ({ ...cur, [kind]: next }))
   const add = () => {
@@ -91,7 +93,7 @@ function SkillList({ ctx, kind }) {
                 </div>
                 <div className="col">
                   {canEdit && usable.length > 0 && <button className="btn small primary" onClick={() => setEvoFor(s)}>Evoluir</button>}
-                  {master && (
+                  {canManage && (
                     <>
                       <button className="btn small" onClick={() => setEditing(s.id)}>Editar</button>
                       <button className="btn small danger" onClick={() => confirm('Remover ' + s.name + '?') && write(items.filter((x) => x.id !== s.id))}>Remover</button>
@@ -104,7 +106,7 @@ function SkillList({ ctx, kind }) {
         )
       })}
       {!master && items.length > 0 && kind !== 'estilos' && <p className="muted small">Depois de colocada, só o mestre pode editar ou remover. Para subir de rank, use um item de evolução.</p>}
-      {kind === 'estilos' && !master && <p className="muted small">Estilos de luta são definidos pelo mestre.</p>}
+      {kind === 'estilos' && !master && <p className="muted small">Você pode adicionar, editar e remover seus estilos de luta. Estilo novo começa no rank F; só o mestre (ou um item de evolução) muda o rank.</p>}
       {canAdd && (
         <div className="add-form">
           <h4>Adicionar</h4>

@@ -1,6 +1,7 @@
 import { attrBonus } from './bars'
 import { attrExpr } from './dice'
 import { ATTR_GROUPS } from './lib'
+import { NumInput } from './ui'
 
 /**
  * Substatus por grupo (Físico, Mental, Foco).
@@ -8,14 +9,24 @@ import { ATTR_GROUPS } from './lib'
  * Tocar em um substatus rola 1d20 + valor (a conta usa o valor real, mesmo oculto).
  */
 export default function AttrTiles({ ctx }) {
-  const { char, effects, master, canEdit, doRoll } = ctx
+  const { char, setCol, effects, master, canEdit, doRoll } = ctx
   const attrs = char.data?.attrs || {}
+  const totals = char.data?.totals || {}
+  const setTotal = (k, v) => setCol('data', (cur) => ({ ...cur, totals: { ...(cur.totals || {}), [k]: v } }))
   const bonus = attrBonus(effects)
   return (
     <div className="attr-tiles">
       {ATTR_GROUPS.map((g) => (
         <div key={g.title} className="attr-tile">
-          <h4><img className="attr-ico" src={`/attrs/${g.icon}.webp`} alt="" width="26" height="26" /> {g.title}</h4>
+          <h4>
+            <img className="attr-ico" src={`/attrs/${g.icon}.webp`} alt="" width="26" height="26" /> {g.title}
+            <label className="attr-total" title={`Valor total de ${g.title} (o player preenche)`}>
+              <span>Total</span>
+              {canEdit
+                ? <NumInput live={false} value={Number(totals[g.icon]) || 0} onCommit={(v) => setTotal(g.icon, v)} aria-label={`Total de ${g.title}`} />
+                : <strong>{Number(totals[g.icon]) || 0}</strong>}
+            </label>
+          </h4>
           {g.fields.map(([k, l]) => {
             const b = bonus[k] || 0
             return (

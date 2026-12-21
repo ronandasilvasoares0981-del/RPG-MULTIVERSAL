@@ -44,6 +44,13 @@ export default function ReadOnly({ token }) {
           </section>
         )}
 
+        {c.data?.totals && Object.values(c.data.totals).some((v) => Number(v)) && (
+          <section className="panel row wrap">
+            {ATTR_GROUPS.map((g) => (
+              <span key={g.icon} className="chip"><img className="attr-ico" src={`/attrs/${g.icon}.webp`} alt="" /> {g.title}: <b>{Number(c.data.totals[g.icon]) || 0}</b></span>
+            ))}
+          </section>
+        )}
         {Object.keys(attrBonus(c.effects)).length > 0 && (
           <section className="panel grid three">
             {ATTR_GROUPS.map((g) => {

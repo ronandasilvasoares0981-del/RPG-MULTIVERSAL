@@ -70,6 +70,7 @@ export default function FichaTab({ ctx }) {
             {ATTR_GROUPS.map((g) => (
               <div key={g.title} className="attr-group">
                 <h4><img className="attr-ico" src={`/attrs/${g.icon}.webp`} alt="" /> {g.title}</h4>
+                <Num label={`Total de ${g.title} (o player também edita)`} value={Number(d.totals?.[g.icon]) || 0} onChange={(v) => setCol('data', (cur) => ({ ...cur, totals: { ...(cur.totals || {}), [g.icon]: v } }))} />
                 {g.fields.map(([k, l]) => (
                   <Num key={k} label={l} value={attrs[k]} onChange={(v) => setA(k, v)} />
                 ))}
