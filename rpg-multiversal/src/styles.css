@@ -487,7 +487,7 @@ label.check { display: flex; gap: 8px; align-items: center; padding: 6px 0; }
 .atlas-map { position: relative; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #0d0810; }
 .vp { position: relative; width: 100%; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; background: #0d0810; }
 .vp:active { cursor: grabbing; }
-.vp-inner { position: absolute; inset: 0; transform-origin: 0 0; will-change: transform; --k: 1; }
+.vp-inner { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; will-change: transform; --k: 1; }
 .atlas-img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; -webkit-user-drag: none; }
 .atlas-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .atlas-lines line { stroke-linecap: round; fill: none; }
@@ -696,7 +696,6 @@ label.check span { flex: 1; }
   .atlas-main.wide .atlas-side { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
 }
 /* mundo cheio com o mapa afastado: só pontos; o nome aparece ao passar o mouse, ao selecionar ou ao dar zoom */
-.atlas-map.crowded .pin:not(.on):not(.route):not(:hover):not(:focus-visible) .pin-label { display: none; }
 .atlas-map.crowded .pin:hover, .atlas-map.crowded .pin:focus-visible { z-index: 9; }
 @media (max-width: 900px) {
   .atlas-tools { grid-auto-flow: column; top: 6px; right: 6px; gap: 4px; }
@@ -723,3 +722,47 @@ p.secret { border-left: 3px solid #c36bff; padding-left: 8px; }
 .linklike { background: none; border: 0; padding: 2px 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .linklike.on { color: var(--gold); font-weight: 700; }
 @media (max-width: 900px) { .local-body { grid-template-columns: 1fr; } .campaign-ctl { margin-left: 0; } }
+
+/* bússola fixa no canto superior esquerdo do mapa */
+.compass { position: absolute; top: 10px; left: 10px; z-index: 6; width: 78px; height: 78px; pointer-events: none; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.6)); }
+.compass svg { width: 100%; height: 100%; display: block; }
+@media (max-width: 900px) { .compass { width: 52px; height: 52px; top: 6px; left: 6px; } }
+
+/* pinos: o botão é um ponto (0x0) no local; o nome é posicionado em volta dele sem sobrepor outros */
+.pin { width: 0; height: 0; display: block; transform: scale(calc(1 / var(--k, 1))); transform-origin: 0 0; }
+.pin-dot { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); }
+.pin-label { position: absolute; left: 0; top: 10px; transform: translateX(-50%); font-size: 11px; line-height: 15px; padding: 1px 7px; z-index: 1; }
+.pin-label b { font-weight: 700; }
+.pin.on .pin-label, .pin:hover .pin-label { z-index: 3; }
+/* celular: mapa alto, arrasta para os lados */
+@media (max-width: 700px) {
+  .atlas-vp { aspect-ratio: auto !important; height: min(50vh, 420px); }
+  .atlas-full .atlas-vp { width: 100% !important; height: calc(100vh - 20px); }
+}
+/* camadas abaixo do mapa, para não cobrir os nomes da borda */
+.atlas-map .atlas-layers { position: static; padding: 8px; max-width: none; }
+.atlas-map .atlas-layers label { background: var(--panel2); }
+.campaign-ctl label.inline { display: inline-flex; align-items: center; gap: 6px; }
+.campaign-ctl label.inline input[type="checkbox"] { width: auto; margin: 0; }
+
+/* combate: status e substatus de cada combatente (mestre) */
+.combat-toggle { display: inline-flex; align-items: center; gap: 6px; }
+.combat-toggle input { width: auto; margin: 0; }
+.cstats { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); display: grid; gap: 8px; }
+.cstats-top { display: flex; flex-wrap: wrap; gap: 6px; }
+.fx-chip.up { border-color: #4fbf7a; color: #8be3aa; }
+.fx-chip.down { border-color: #e05a6a; color: #ff9aa6; }
+.cstats-groups { display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cgroup { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); display: grid; gap: 3px; align-content: start; }
+.cgroup-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 2px; }
+.cgroup-head .muted { margin-left: auto; }
+.cattr { display: flex; align-items: baseline; gap: 6px; font-size: 0.9rem; }
+.cattr span { flex: 1; }
+.cattr strong { color: var(--gold); min-width: 22px; text-align: right; }
+.cattr small.up { color: #7fd69a; }
+.cattr small.down { color: #ff9aa6; }
+@media (max-width: 700px) { .cstats-groups { grid-template-columns: 1fr; } }
+.panel label.combat-toggle { display: inline-flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 6px; width: auto; }
+.panel label.combat-toggle input { width: auto; flex: none; margin: 0; }
+/* caixas de marcar e opções: sempre do tamanho delas, coladas ao texto (antes herdavam a largura mínima dos campos) */
+input[type="checkbox"], input[type="radio"] { width: 16px !important; min-width: 0 !important; height: 16px; flex: none; margin: 0; accent-color: var(--gold); }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Viewport from './Viewport'
+import Compass from './Compass'
 
 /** Mapa interno (Floresta de Jura, El Dorado, Morada dos Espíritos...): ilustração com pontos clicáveis. */
 export default function Interior({ it, onClose, onGo, master, guests = [], onGuest }) {
@@ -37,6 +38,7 @@ export default function Interior({ it, onClose, onGo, master, guests = [], onGue
               </button>
             ))}
           </Viewport>
+          <Compass />
           <div className="atlas-tools" role="group" aria-label="Controles do mapa interno">
             <button type="button" className="btn small" onClick={() => vp.current?.zoomBy(1.5)} aria-label="Aproximar">＋</button>
             <button type="button" className="btn small" onClick={() => vp.current?.zoomBy(1 / 1.5)} aria-label="Afastar">－</button>

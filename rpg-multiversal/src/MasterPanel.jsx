@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
-import { charName, defaultData, uid, classText, npcType, NPC_TYPES } from './lib'
+import { charName, defaultData, uid, classText, npcType, NPC_TYPES, ATTR_GROUPS } from './lib'
 import { Empty, Modal, NpcBadge, Section } from './ui'
-import { BARS } from './bars'
+import { BARS, attrBonus, effectiveBars } from './bars'
 import CardEditor from './CardEditor'
 import MasterShop from './MasterShop'
 import MasterStatus from './MasterStatus'
@@ -148,11 +148,58 @@ function Rolagens() {
 const bar = (c, k) => ({ cur: Number(c?.bars?.[k]?.cur) || 0, max: Number(c?.bars?.[k]?.max) || 100 })
 
 /* ---------- Combate ---------- */
+/** Status e substatus de um combatente (só o mestre vê o painel de combate). */
+function CombatStats({ c, effects }) {
+  const attrs = c.data?.attrs || {}
+  const bonus = attrBonus(effects)
+  const totals = c.data?.totals || {}
+  const m = c.master_data || {}
+  const fx = effects.filter((e) => e.name)
+  return (
+    <div className="cstats">
+      <div className="cstats-top">
+        <span className="chip">Nv {m.level ?? 1}</span>
+        {m.class_level ? <span className="chip">Classe {m.class_level}</span> : null}
+        {m.guild_rank ? <span className="chip">Guilda {m.guild_rank}</span> : null}
+        {fx.map((e) => <span key={e.id} className={`chip fx-chip ${e.kind === 'debuff' ? 'down' : 'up'}`} title={e.description || ''}>{e.kind === 'debuff' ? '▼' : '▲'} {e.name}</span>)}
+      </div>
+      <div className="cstats-groups">
+        {ATTR_GROUPS.map((g) => {
+          const sum = g.fields.reduce((a, [k]) => a + (Number(attrs[k]) || 0) + (bonus[k] || 0), 0)
+          return (
+            <div key={g.icon} className="cgroup">
+              <div className="cgroup-head">
+                <img className="attr-ico" src={`/attrs/${g.icon}.webp`} alt="" width="18" height="18" />
+                <b>{g.title}</b>
+                <span className="muted small">{totals[g.icon] ? `total ${totals[g.icon]} · ` : ''}soma {sum}</span>
+              </div>
+              {g.fields.map(([k, l]) => {
+                const base = Number(attrs[k]) || 0
+                const b = bonus[k] || 0
+                return (
+                  <div key={k} className="cattr">
+                    <span>{l}</span>
+                    <strong>{base + b}</strong>
+                    {b ? <small className={b > 0 ? 'up' : 'down'}>{base}{b > 0 ? ' +' : ' '}{b}</small> : null}
+                  </div>
+                )
+              })}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 function Combate({ profile }) {
   const [st, setSt] = useState(null)
   const [all, setAll] = useState([])
   const saveT = useRef(null)
   const [err, setErr] = useState('')
+  const [fx, setFx] = useState([])
+  const [showStats, setShowStats] = useState(() => { try { return localStorage.getItem('rpgm:combat-stats') !== '0' } catch { return true } })
+  useEffect(() => { try { localStorage.setItem('rpgm:combat-stats', showStats ? '1' : '0') } catch { /* ignora */ } }, [showStats])
 
   const loadChars = useCallback(() => {
     supabase.from('characters').select('id,data,bars,is_npc,master_data').then(({ data }) => setAll(data || []))
@@ -205,6 +252,15 @@ function Combate({ profile }) {
     setAll((l) => l.map((x) => (x.id === c.id ? { ...x, bars: data } : x)))
   }
 
+  const ids = (st?.entries || []).map((e) => e.character_id).sort().join()
+  useEffect(() => {
+    if (!ids) { setFx([]); return undefined }
+    const load = () => supabase.from('effects').select('*').in('character_id', ids.split(',')).then(({ data }) => setFx(data || []))
+    load()
+    const ch = supabase.channel('combat-fx').on('postgres_changes', { event: '*', schema: 'public', table: 'effects' }, load).subscribe()
+    return () => { supabase.removeChannel(ch) }
+  }, [ids])
+
   if (!st) return <p className="muted">Carregando…</p>
   const byId = new Map(all.map((c) => [c.id, c]))
   const inCombat = new Set(st.entries.map((e) => e.character_id))
@@ -224,6 +280,7 @@ function Combate({ profile }) {
         <button className="btn" onClick={() => next(-1)}>◀ Turno</button>
         <button className="btn primary" onClick={() => next(1)}>Próximo turno ▶</button>
         <button className="btn" onClick={() => change((s) => ({ ...s, turn: 0, entries: s.entries.slice().sort((a, b) => (b.init || 0) - (a.init || 0)) }))}>Ordenar por iniciativa</button>
+        <label className="inline combat-toggle"><input type="checkbox" checked={showStats} onChange={(e) => setShowStats(e.target.checked)} /> Status e substatus</label>
         <button className="btn danger" onClick={() => { if (confirm('Zerar o combate?')) change(() => ({ round: 1, turn: 0, entries: [] })) }}>Zerar</button>
         <select value="" style={{ width: 'auto' }} onChange={(e) => { const id = e.target.value; const c = all.find((x) => x.id === id); if (id) change((s) => ({ ...s, entries: [...s.entries, { character_id: id, init: 0, name: c?.data?.name || '' }] })) }} aria-label="Adicionar ao combate">
           <option value="">+ Adicionar ao combate…</option>
@@ -252,13 +309,14 @@ function Combate({ profile }) {
                   <div className="cbar-ctl">
                     <button className="btn small" onClick={() => adjust(c, b.key, -5)}>−5</button>
                     <button className="btn small" onClick={() => adjust(c, b.key, -1)}>−1</button>
-                    <strong>{bar(c, b.key).cur}/{bar(c, b.key).max}</strong>
+                    <strong>{bar(c, b.key).cur}/{effectiveBars({ [b.key]: bar(c, b.key) }, fx.filter((x) => x.character_id === c.id))[b.key]?.max ?? bar(c, b.key).max}</strong>
                     <button className="btn small" onClick={() => adjust(c, b.key, 1)}>+1</button>
                     <button className="btn small" onClick={() => adjust(c, b.key, 5)}>+5</button>
                   </div>
                 </div>
               ))}
             </div>
+            {showStats && <CombatStats c={c} effects={fx.filter((x) => x.character_id === c.id)} />}
           </div>
         )
       })}

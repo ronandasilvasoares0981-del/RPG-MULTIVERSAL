@@ -18,25 +18,37 @@ const Viewport = forwardRef(function Viewport({ ratio = 2, children, onZoom, cla
   const anim = useRef(0)
   const moved = useRef(false)
 
+  // tamanho da caixa visível e do conteúdo (o mapa). Se a caixa for mais alta que o mapa (celular),
+  // o mapa ocupa a altura toda e sobra para os lados: arrasta-se para ver o resto.
   const size = () => {
     const r = box.current.getBoundingClientRect()
-    return { w: r.width, h: r.height }
+    const cw = Math.max(r.width, r.height * ratio)
+    return { w: r.width, h: r.height, cw, ch: cw / ratio }
   }
+  const lastSize = useRef(null)
   const apply = useCallback(() => {
-    const { w, h } = size()
-    const s = t.current
-    s.k = clamp(s.k, 1, MAX_K)
-    s.x = clamp(s.x, w - w * s.k, 0)
-    s.y = clamp(s.y, h - h * s.k, 0)
+    const { w, h, cw, ch } = size()
     const el = inner.current
+    if (!lastSize.current || lastSize.current.cw !== cw || lastSize.current.ch !== ch) {
+      // primeira vez (ou mudou o tamanho): centraliza o mapa que sobra para os lados
+      if (!lastSize.current) { t.current.x = (w - cw) / 2; t.current.y = (h - ch) / 2 }
+      el.style.width = cw + 'px'
+      el.style.height = ch + 'px'
+      lastSize.current = { cw, ch }
+    }
+    const s = t.current
+    s.k = clamp(s.k, Math.min(1, w / cw), MAX_K)
+    s.x = clamp(s.x, Math.min(0, w - cw * s.k), Math.max(0, w - cw * s.k))
+    s.y = clamp(s.y, Math.min(0, h - ch * s.k), Math.max(0, h - ch * s.k))
     el.style.transform = `translate3d(${s.x}px, ${s.y}px, 0) scale(${s.k})`
     el.style.setProperty('--k', s.k.toFixed(3))
-    onZoom?.(s.k)
-  }, [onZoom])
+    onZoom?.(s.k, cw)
+  }, [onZoom, ratio]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const zoomAt = useCallback((k2, cx, cy) => {
     const s = t.current
-    const k = clamp(k2, 1, MAX_K)
+    const { w, cw } = size()
+    const k = clamp(k2, Math.min(1, w / cw), MAX_K)
     s.x = cx - ((cx - s.x) / s.k) * k
     s.y = cy - ((cy - s.y) / s.k) * k
     s.k = k
@@ -61,18 +73,22 @@ const Viewport = forwardRef(function Viewport({ ratio = 2, children, onZoom, cla
 
   /** Centraliza um ponto (em % do mapa) com o zoom pedido. */
   const focus = useCallback((px, py, k = 2.2) => {
-    const { w, h } = size()
+    const { w, h, cw, ch } = size()
     const kk = clamp(k, 1, MAX_K)
-    animateTo({ k: kk, x: w / 2 - (px / 100) * w * kk, y: h / 2 - (py / 100) * h * kk })
-  }, [animateTo])
-  const reset = useCallback(() => animateTo({ k: 1, x: 0, y: 0 }), [animateTo])
+    animateTo({ k: kk, x: w / 2 - (px / 100) * cw * kk, y: h / 2 - (py / 100) * ch * kk })
+  }, [animateTo]) // eslint-disable-line react-hooks/exhaustive-deps
+  // "ver o mapa inteiro": no computador é o tamanho normal; no celular afasta até caber na largura
+  const reset = useCallback(() => { const { w, h, cw, ch } = size(); const k = Math.min(1, w / cw); animateTo({ k, x: (w - cw * k) / 2, y: (h - ch * k) / 2 }) }, [animateTo]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // vista inicial: o mapa ocupa a altura toda, centralizado
+  const home = useCallback(() => { const { w, h, cw, ch } = size(); animateTo({ k: 1, x: (w - cw) / 2, y: (h - ch) / 2 }) }, [animateTo]) // eslint-disable-line react-hooks/exhaustive-deps
   useImperativeHandle(ref, () => ({
     focus,
     reset,
+    home,
     zoomBy: (f) => { const { w, h } = size(); zoomAt(t.current.k * f, w / 2, h / 2) },
     get k() { return t.current.k }
-  }), [focus, reset, zoomAt])
+  }), [focus, reset, home, zoomAt])
 
   useEffect(() => {
     const el = box.current
@@ -131,7 +147,7 @@ const Viewport = forwardRef(function Viewport({ ratio = 2, children, onZoom, cla
     if (e.target.closest?.('button')) return
     const r = box.current.getBoundingClientRect()
     if (t.current.k > 1.5) reset()
-    else { const k = 2.4; const { w, h } = size(); const px = ((e.clientX - r.left - t.current.x) / (w * t.current.k)) * 100; const py = ((e.clientY - r.top - t.current.y) / (h * t.current.k)) * 100; focus(px, py, k) }
+    else { const k = 2.4; const { cw, ch } = size(); const px = ((e.clientX - r.left - t.current.x) / (cw * t.current.k)) * 100; const py = ((e.clientY - r.top - t.current.y) / (ch * t.current.k)) * 100; focus(px, py, k) }
   }
   // um arrasto não deve virar "clique" no pino sob o dedo
   const clickCapture = (e) => { if (moved.current) { e.stopPropagation(); e.preventDefault(); moved.current = false } }

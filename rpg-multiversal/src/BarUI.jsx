@@ -1,18 +1,22 @@
 import { NumInput } from './ui'
 import { BAR_MIN, BAR_SPECIALS, STEPS, adjustBar, barCap, barBuffWinner, barHidden, barImageIndex, barSpecial, pctSigned, setBarMax } from './bars'
 
-/** Barra com orbe, igual ao RPG de espaço. pctOnly = visão do player (só porcentagem). */
-export function BarMeter({ def, bar, compact, pctOnly, effects }) {
+/**
+ * Barra com orbe, igual ao RPG de espaço.
+ * veil = visão do player: um efeito de "percepção cega" esconde o valor (??).
+ * pctOnly = mostra porcentagem em vez de atual/máximo (link público de leitura).
+ */
+export function BarMeter({ def, bar, compact, pctOnly, veil, effects }) {
   const p = pctSigned(bar.cur, bar.max)
   const special = barSpecial(def.key, effects)
   const buffWin = barBuffWinner(def.key, effects)
 
-  if (pctOnly && barHidden(effects)) {
+  if (veil && barHidden(effects)) {
     return (
       <div className={`bar2 tone-${def.tone}${compact ? ' bar2-compact' : ''}`}>
         <div className="bar2-ico bar2-veil" aria-hidden="true">?</div>
         <div className="bar2-body">
-          <div className="bar2-top"><span>{def.label}</span><strong title="Você não consegue perceber isto agora">??%</strong></div>
+          <div className="bar2-top"><span>{def.label}</span><strong title="Você não consegue perceber isto agora">{pctOnly ? '??%' : '??/??'}</strong></div>
           <div className="bar2-track" aria-hidden="true" />
         </div>
       </div>

@@ -83,9 +83,10 @@ export default function SistemaTab({ ctx }) {
           ))}
         </div>
       ) : (
-        <Section title="Status (em %)">
+        <Section title="Status">
+          <p className="muted small">Só o mestre altera vida, sanidade e stamina.</p>
           <div className="grid two">
-            {BARS.map((b) => <BarMeter key={b.key} def={b} bar={ebars[b.key]} pctOnly effects={effects} />)}
+            {BARS.map((b) => <BarMeter key={b.key} def={b} bar={ebars[b.key]} veil effects={effects} />)}
           </div>
         </Section>
       )}

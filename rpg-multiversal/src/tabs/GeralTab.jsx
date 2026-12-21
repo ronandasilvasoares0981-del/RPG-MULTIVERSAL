@@ -80,7 +80,7 @@ export default function GeralTab({ ctx }) {
       <div className="grid two overview">
         <div className="panel stack tight">
           <h3>Sistema {!master && <small className="muted">(barras em %)</small>}</h3>
-          {BARS.map((b) => <BarMeter key={b.key} def={b} bar={ebars[b.key]} compact pctOnly={!master} effects={effects} />)}
+          {BARS.map((b) => <BarMeter key={b.key} def={b} bar={ebars[b.key]} compact veil={!master} effects={effects} />)}
           <h4 className="sub-title">Substatus <small className="muted">(toque para rolar 1d20)</small></h4>
           <AttrTiles ctx={ctx} />
           {!master && <small className="muted">Os valores são definidos pelo mestre; aqui aparece só o bônus (+) de buff.</small>}

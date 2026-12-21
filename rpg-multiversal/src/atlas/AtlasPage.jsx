@@ -4,6 +4,8 @@ import { buildGraph, duration, route } from './route'
 import { supabase } from '../supabase'
 import { MarkerInfo, MarkerLayer, MarkerTools, useMarkers } from './Markers'
 import Interior from './Interior'
+import Compass from './Compass'
+import { placeLabels } from './labels'
 import LocalMap from './LocalMap'
 import { SKIES, nextHour, useCampaign, useSecrets } from './campaign'
 
@@ -56,21 +58,37 @@ function Layers({ data, g, world, ratio, layers, sel, deep, path }) {
   )
 }
 
-function Pins({ data, world, layers, sel, onPick, deep, path, fog }) {
+function Pins({ data, world, layers, sel, onPick, deep, path, fog, view, obstacles = [] }) {
   const pathIds = new Set(path.flatMap((l) => [l.a, l.b]))
+  const shown = data.nodes.filter((n) => n.world === world).filter((n) => {
+    const isSel = sel?.id === n.id
+    const related = sel && (n.parent === sel.id || sel.parent === n.id || sel.parent === n.parent)
+    const f = fog(n)
+    if (f === 'hide' && n.kind !== 'local') return false
+    return n.kind === 'local' || deep || isSel || related
+  })
+  const key = shown.map((n) => n.id).join() + (sel?.id || '') + [...pathIds].join()
+  const pos = useMemo(() => placeLabels(shown.map((n) => {
+    const hidden = fog(n) === 'hide'
+    const isSel = sel?.id === n.id
+    return {
+      id: n.id, x: n.x, y: n.y, text: hidden ? '?' : n.name,
+      prio: (isSel ? 1000 : 0) + (pathIds.has(n.id) ? 500 : 0) + (n.kind === 'local' ? (n.branch ? 50 : 100) : 10) - n.name.length * 0.1,
+      force: isSel || pathIds.has(n.id)
+    }
+  }), view.cw, view.cw / view.ratio, view.k, obstacles), [key, view.cw, view.k, view.ratio, obstacles]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      {data.nodes.filter((n) => n.world === world).map((n) => {
+      {shown.map((n) => {
         const isSel = sel?.id === n.id
-        const related = sel && (n.parent === sel.id || sel.parent === n.id || sel.parent === n.parent)
-        if (n.kind !== 'local' && !deep && !isSel && !related) return null
         const sub = n.kind !== 'local'
         const f = fog(n)
-        if (f === 'hide' && sub) return null
+        const at = pos.get(n.id)
+        const lstyle = at ? { left: at.left, top: at.top, transform: 'none' } : undefined
         if (f === 'hide') {
           return (
             <button key={n.id} type="button" className={`pin mist ${isSel ? 'on' : ''}`} style={{ left: `${n.x}%`, top: `${n.y}%` }} onClick={() => onPick(n)} aria-label="Território inexplorado">
-              <i className="pin-dot" /><span className="pin-label"><b>?</b></span>
+              <i className="pin-dot" />{at !== null && <span className="pin-label" style={lstyle}><b>?</b></span>}
             </button>
           )
         }
@@ -83,13 +101,16 @@ function Pins({ data, world, layers, sel, onPick, deep, path, fog }) {
             onClick={() => onPick(n)}
             aria-label={`${n.name}${n.lord && layers.lords ? `, ${n.lord}` : ''}`}
             aria-pressed={isSel}
+            title={n.name}
           >
             <i className="pin-dot" />
-            <span className="pin-label">
-              <b>{n.name}</b>
-              {layers.lords && n.lord && <em>{n.lord}</em>}
-              {layers.risk && n.risk ? <small>R{n.risk}</small> : null}
-            </span>
+            {at !== null && (
+              <span className="pin-label" style={lstyle}>
+                <b>{n.name}</b>
+                {layers.lords && n.lord && <em>{n.lord}</em>}
+                {layers.risk && n.risk ? <small>R{n.risk}</small> : null}
+              </span>
+            )}
           </button>
         )
       })}
@@ -234,7 +255,7 @@ export default function AtlasPage({ world: worldParam, node: nodeParam, master =
   useEffect(() => {
     if (!ready || !vp.current) return
     if (node) vp.current.focus(node.x, node.y, node.kind === 'local' ? 2 : 2.8)
-    else vp.current.reset()
+    else vp.current.home()
   }, [ready, world, node?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -282,7 +303,13 @@ export default function AtlasPage({ world: worldParam, node: nodeParam, master =
     if (error) { mk.setErr(error.message); mk.load() }
   }
 
-  const onZoom = useCallback((k) => setDeep((d) => (d === k >= 1.8 ? d : k >= 1.8)), [])
+  const [view, setView] = useState({ k: 1, cw: 0 })
+  const obstacles = useMemo(() => (layers.marks ? mk.list.map((m) => (m.kind === 'player' ? { x: m.x, y: m.y, w: 44, h: 44, below: 26 } : { x: m.x, y: m.y, w: 30, h: 30, below: 22 })) : []), [mk.list, layers.marks])
+  const onZoom = useCallback((k, cw) => {
+    setDeep((d) => (d === k >= 1.8 ? d : k >= 1.8))
+    // recalcula a posição dos nomes quando o zoom ou o tamanho mudam
+    setView((v) => (Math.abs(v.k - k) < 0.02 && Math.abs(v.cw - cw) < 1 ? v : { k: Math.round(k * 100) / 100, cw }))
+  }, [])
 
   const stationOf = (n) => (n.kind === 'local' ? n.id : n.parent)
   // neblina: 'hide' para players em lugar não descoberto; o mestre vê tudo ('dim' = ainda não descoberto)
@@ -340,9 +367,10 @@ export default function AtlasPage({ world: worldParam, node: nodeParam, master =
           <Viewport key={world} ref={vp} ratio={ratio} onZoom={onZoom} className="atlas-vp">
             <img src={w.image} alt={`Mapa ilustrado: ${w.name}`} width={Math.round(887 * ratio)} height="887" draggable="false" onLoad={() => setReady(true)} className="atlas-img" />
             <Layers data={data} g={g} world={world} ratio={ratio} layers={layers} sel={node} deep={deep} path={path} />
-            <Pins data={data} world={world} layers={layers} sel={node} onPick={pick} deep={deep} path={path} fog={fog} />
+            <Pins data={data} world={world} layers={layers} sel={node} onPick={pick} deep={deep} path={path} fog={fog} view={{ ...view, ratio }} obstacles={obstacles} />
             {layers.marks && <MarkerLayer list={mk.list} selId={mkSel} onSelect={(m) => { setMkSel(m.id); setMoving(false) }} placing={master && (!!tool || moving)} onPlace={place} />}
           </Viewport>
+          <Compass />
           <div className="atlas-tools" role="group" aria-label="Controles do mapa">
             <button type="button" className="btn small" onClick={() => vp.current?.zoomBy(1.5)} aria-label="Aproximar">＋</button>
             <button type="button" className="btn small" onClick={() => vp.current?.zoomBy(1 / 1.5)} aria-label="Afastar">－</button>
