@@ -1012,7 +1012,7 @@ begin
     insert into cards (name, description, position) values ('A Sacerdotisa', 'Conhecimento arcano em troca de um risco.', 2) returning id into c2;
     insert into card_rewards (card_id, kind, rarity, weight, name, description, payload) values
       (c2, 'nada', 'comum', 40, 'Silêncio', '', '{}'),
-      (c2, 'habilidade', 'raro', 20, 'Olho da Sacerdotisa', 'Revela uma verdade escondida.', '{"skill":"magias","cost":"20 Stamina","range":"Visão","rank":"F"}'),
+      (c2, 'habilidade', 'raro', 20, 'Olho da Sacerdotisa', 'Revela uma verdade escondida.', '{"skill":"magias","cost":"20 Magicula","range":"Visão","rank":"F"}'),
       (c2, 'habilidade', 'epico', 6, 'Véu Sagrado', 'Reduz dano mental.', '{"skill":"passivas","rank":"F"}'),
       (c2, 'buff', 'incomum', 15, 'Sussurros', 'Sanidade instável.', '{"type":"debuff","icon":"debuff/paranoia","mods":[{"target":"sanidade","kind":"pct","value":-10}]}'),
       (c2, 'combo', 'lendario', 1, 'Dádiva da Sacerdotisa', 'Bênção, magia e evolução juntas.', '{"parts":[{"kind":"buff","name":"Graça Divina","payload":{"type":"buff","icon":"buff/buff-saude","mods":[{"target":"vida","kind":"pct","value":15}]}},{"kind":"evolucao","name":"Pergaminho de Evolução","payload":{"from":"E","to":"D"}}]}');
@@ -1191,7 +1191,7 @@ language sql stable security definer set search_path = public as $$
   from party_members pm
   join characters c on c.id = pm.character_id
   where pm.party_id = p_party
-    and pm.is_npc and pm.status = 'aceito'
+    and pm.status = 'aceito'  -- players e NPCs aceitos
     and auth.uid() is not null
     and (
       is_master()

@@ -1,6 +1,6 @@
 -- ============================================================
--- Party: membros veem SÓ o status (barras) e os substatus dos NPCs da party.
--- Nada mais da ficha do NPC é enviado. Pode rodar mais de uma vez.
+-- Party: membros veem SÓ o status (barras) e os substatus de quem está na party
+-- (players e NPCs). Nada mais da ficha é enviado. Pode rodar mais de uma vez.
 -- ============================================================
 -- a função ganhou a coluna "totals": apaga a versão anterior antes de recriar
 drop function if exists party_npc_status(uuid);
@@ -19,7 +19,7 @@ language sql stable security definer set search_path = public as $$
   from party_members pm
   join characters c on c.id = pm.character_id
   where pm.party_id = p_party
-    and pm.is_npc and pm.status = 'aceito'
+    and pm.status = 'aceito'  -- players e NPCs aceitos
     and auth.uid() is not null
     and (
       is_master()

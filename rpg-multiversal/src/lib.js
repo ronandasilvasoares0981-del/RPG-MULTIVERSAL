@@ -24,7 +24,7 @@ export const ATTR_GROUPS = [
 export const BAR_DEFS = [
   ['vida', 'Vida', 'var(--hp)'],
   ['sanidade', 'Sanidade', 'var(--san)'],
-  ['stamina', 'Stamina', 'var(--sta)']
+  ['stamina', 'Magicula', 'var(--sta)']
 ]
 
 export const pct = (b) => (b && b.max > 0 ? Math.max(0, Math.min(100, Math.round((b.cur * 100) / b.max))) : 0)

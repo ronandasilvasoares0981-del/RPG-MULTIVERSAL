@@ -22,7 +22,7 @@ function SkillForm({ kind, value, onChange, master }) {
       <input placeholder="Nome" value={value.name} onChange={(e) => set('name', e.target.value)} />
       <textarea rows={3} placeholder="Descrição" value={value.description} onChange={(e) => set('description', e.target.value)} />
       <div className="row wrap">
-        {kind !== 'passivas' && <input placeholder="Custo de Stamina" value={value.cost} onChange={(e) => set('cost', e.target.value)} />}
+        {kind !== 'passivas' && <input placeholder="Custo de Magicula" value={value.cost} onChange={(e) => set('cost', e.target.value)} />}
         {kind !== 'passivas' && <input placeholder="Dano" value={value.damage} onChange={(e) => set('damage', e.target.value)} />}
         {kind === 'magias' && <input placeholder="Alcance" value={value.range} onChange={(e) => set('range', e.target.value)} />}
         {master && (

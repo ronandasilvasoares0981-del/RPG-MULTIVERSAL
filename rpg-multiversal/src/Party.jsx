@@ -5,13 +5,13 @@ import { BARS, effectiveBars } from './bars'
 import { BarMeter } from './BarUI'
 import StatsBlock from './StatsBlock'
 
-/** Status e substatus dos NPCs da party (o banco só envia isso, não a ficha). */
-function NpcStatus({ partyId, characterId }) {
+/** Status e substatus de um membro da party (o banco só envia isso, não a ficha). */
+function MemberStatus({ partyId, characterId }) {
   const [row, setRow] = useState(undefined)
   const [err, setErr] = useState('')
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('party_npc_status', { p_party: partyId })
-    if (error) { setErr(/party_npc_status/.test(error.message) ? 'Rode sql/migracao-party.sql no Supabase para ativar o status dos NPCs.' : error.message); return }
+    if (error) { setErr(/party_npc_status/.test(error.message) ? 'Rode sql/migracao-party.sql no Supabase para ativar o status da party.' : error.message); return }
     setErr('')
     setRow((data || []).find((r) => r.character_id === characterId) || null)
   }, [partyId, characterId])
@@ -48,7 +48,7 @@ export default function Party({ profile, online }) {
   const [name, setName] = useState('')
   const [pick, setPick] = useState({})
   const [err, setErr] = useState('')
-  const [open, setOpen] = useState({}) // NPCs com o status aberto
+  const [open, setOpen] = useState({}) // membros com o status aberto
 
   const load = useCallback(async () => {
     if (!online) return
@@ -137,7 +137,7 @@ export default function Party({ profile, online }) {
                   <b>{m.character_name}</b>{m.is_npc && <span className="badge">NPC</span>}
                   <span className={'badge ' + (m.status === 'aceito' ? 'ok' : 'warn')}>{m.status === 'aceito' ? 'na party' : 'pendente'}</span>
                 </div>
-                {m.is_npc && m.status === 'aceito' && (
+                {m.status === 'aceito' && (
                   <button className={'btn small' + (open[m.id] ? ' primary' : '')} aria-expanded={!!open[m.id]} onClick={() => setOpen({ ...open, [m.id]: !open[m.id] })}>
                     {open[m.id] ? 'Fechar status' : 'Status'}
                   </button>
@@ -148,7 +148,7 @@ export default function Party({ profile, online }) {
                   </button>
                 )}
               </div>
-              {open[m.id] && <NpcStatus partyId={p.id} characterId={m.character_id} />}
+              {open[m.id] && <MemberStatus partyId={p.id} characterId={m.character_id} />}
               </div>
             ))}
             {canManage && (

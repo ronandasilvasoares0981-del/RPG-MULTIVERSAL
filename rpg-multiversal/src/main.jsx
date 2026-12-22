@@ -2,6 +2,35 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import './styles.css'
+import { registerSW } from 'virtual:pwa-register'
+
+// Atualização do site: quando a Vercel publica uma versão nova, mostra um aviso para recarregar.
+const updateSW = registerSW({
+  immediate: true,
+  onNeedRefresh() { window.__rpgmUpdate = true; window.dispatchEvent(new Event('rpgm:update')) },
+  onRegisteredSW(_url, reg) {
+    if (!reg) return
+    setInterval(() => reg.update().catch(() => {}), 5 * 60 * 1000) // confere a cada 5 minutos
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}) })
+  }
+})
+
+function UpdateBanner() {
+  const [show, setShow] = React.useState(!!window.__rpgmUpdate)
+  React.useEffect(() => {
+    const f = () => setShow(true)
+    window.addEventListener('rpgm:update', f)
+    return () => window.removeEventListener('rpgm:update', f)
+  }, [])
+  if (!show) return null
+  return (
+    <div className="update-banner" role="status">
+      <span>Nova versão do site disponível.</span>
+      <button type="button" className="btn small primary" onClick={() => updateSW(true)}>Atualizar agora</button>
+      <button type="button" className="btn small" onClick={() => setShow(false)} aria-label="Depois">Depois</button>
+    </div>
+  )
+}
 
 // Depois de uma atualização do site, um arquivo antigo pode não existir mais: recarrega uma vez.
 addEventListener('vite:preloadError', () => {
@@ -47,5 +76,6 @@ createRoot(document.getElementById('root')).render(
   <>
     <div className="bg-layer" aria-hidden="true" />
     <Guard><App /></Guard>
+    <UpdateBanner />
   </>
 )

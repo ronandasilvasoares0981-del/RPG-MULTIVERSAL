@@ -1,11 +1,11 @@
-// Sistema de barras (Vida, Sanidade, Stamina) — mesma lógica do RPG de espaço.
+// Sistema de barras (Vida, Sanidade, Magicula) — mesma lógica do RPG de espaço.
 import { EFFECT_CATALOG, effectIcon, iconKey } from './fxcatalog'
 import { ATTRS } from './lib'
 
 export const BARS = [
   { key: 'vida', label: 'Vida', img: 'sangue', tone: 'blood' },
   { key: 'sanidade', label: 'Sanidade', img: 'insanidade', tone: 'madness' },
-  { key: 'stamina', label: 'Stamina', img: 'resistencia', tone: 'res' }
+  { key: 'stamina', label: 'Magicula', img: 'resistencia', tone: 'res' }
 ]
 export const BAR_MIN = -999999
 export const STEPS = [-10, -5, -1, 1, 5, 10]

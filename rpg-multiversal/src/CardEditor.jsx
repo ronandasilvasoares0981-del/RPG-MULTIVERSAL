@@ -43,7 +43,7 @@ export function PayloadFields({ kind, payload, onChange }) {
           {SKILL_KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
         <label className="inline">Rank {rankSel(pl.rank || 'F', (v) => set('rank', v))}</label>
-        {pl.skill !== 'passivas' && <input placeholder="Custo de Stamina" value={pl.cost || ''} onChange={(e) => set('cost', e.target.value)} />}
+        {pl.skill !== 'passivas' && <input placeholder="Custo de Magicula" value={pl.cost || ''} onChange={(e) => set('cost', e.target.value)} />}
         {pl.skill !== 'passivas' && <input placeholder="Dano" value={pl.damage || ''} onChange={(e) => set('damage', e.target.value)} />}
         {(pl.skill || 'magias') === 'magias' && <input placeholder="Alcance" value={pl.range || ''} onChange={(e) => set('range', e.target.value)} />}
       </div>

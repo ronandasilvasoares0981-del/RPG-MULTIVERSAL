@@ -29,13 +29,13 @@ npm run dev
 
 **Ficha (abas):** Ficha · Sistema · Skills · Itens · Dados · Cartão.
 
-**Só o mestre edita** (o player vê em modo leitura, com 🔒): Level, Level da Classe, Benção, Maldição, Elementos, Contratos, Estilos de luta, barras de Vida/Sanidade/Stamina e efeitos.
+**Só o mestre edita** (o player vê em modo leitura, com 🔒): Level, Level da Classe, Benção, Maldição, Elementos, Contratos, Estilos de luta, barras de Vida/Sanidade/Magicula e efeitos.
 
 **Magias e passivas:** o player adiciona; depois de colocadas, só o mestre edita ou remove. Essas regras são aplicadas no banco (trigger), então não dá para burlar pelo navegador.
 
-**Sistema (vida igual ao RPG de espaço):** Vida, Sanidade e Stamina têm orbe que muda por faixa (100, 90, 75, 50, 25, 10, 5, 1 e 0%) e estados especiais por debuff (Veneno, Queimadura, Terror, Sono…). O player vê só a porcentagem; o mestre vê o valor real, usa os botões −10/−5/−1/+1/+5/+10 e pode passar de 0 para negativo. Buffs e debuffs só o mestre adiciona, com ícone, duração e "barras afetadas" (muda o máximo em % ou pontos). Desespero, Terror ou Pavor escondem a % das barras do player.
+**Sistema (vida igual ao RPG de espaço):** Vida, Sanidade e Magicula têm orbe que muda por faixa (100, 90, 75, 50, 25, 10, 5, 1 e 0%) e estados especiais por debuff (Veneno, Queimadura, Terror, Sono…). O player vê só a porcentagem; o mestre vê o valor real, usa os botões −10/−5/−1/+1/+5/+10 e pode passar de 0 para negativo. Buffs e debuffs só o mestre adiciona, com ícone, duração e "barras afetadas" (muda o máximo em % ou pontos). Desespero, Terror ou Pavor escondem a % das barras do player.
 
-**Skills:** Cartas, Magias, Passivas e Estilos de luta. Cada magia/estilo tem custo de Stamina, dano e alcance (campos de texto, sem desconto automático).
+**Skills:** Cartas, Magias, Passivas e Estilos de luta. Cada magia/estilo tem custo de Magicula, dano e alcance (campos de texto, sem desconto automático).
 
 **Cartas de aposta:** o mestre cria as cartas (Painel do Mestre → Cartas) e define as possibilidades com pesos: nada, buff, debuff, ganhar magia, passiva ou estilo de luta. O mestre libera um sorteio na ficha (Skills → Cartas) e o player clica em Sortear. O sorteio roda no servidor e aplica o resultado sozinho.
 
