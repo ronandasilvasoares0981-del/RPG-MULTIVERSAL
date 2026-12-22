@@ -1,0 +1,1174 @@
+-- RPG Multiversal — schema do Supabase
+-- Rode este arquivo inteiro no SQL Editor do Supabase (pode rodar de novo sem problema).
+
+-- ============ PERFIS ============
+create table if not exists profiles (
+  id uuid primary key references auth.users on delete cascade,
+  email text,
+  display_name text,
+  role text not null default 'player' check (role in ('player','master')),
+  created_at timestamptz default now()
+);
+
+create or replace function is_master() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from profiles where id = auth.uid() and role = 'master')
+$$;
+
+-- O primeiro usuário cadastrado vira mestre; os demais são players.
+create or replace function handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into profiles (id, email, display_name, role)
+  values (
+    new.id, new.email, split_part(new.email, '@', 1),
+    case when exists (select 1 from profiles) then 'player' else 'master' end
+  )
+  on conflict (id) do nothing;
+  return new;
+end $$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function handle_new_user();
+
+-- ============ FICHAS ============
+create table if not exists characters (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid references profiles(id) on delete set null,
+  is_npc boolean not null default false,
+  data jsonb not null default '{}'::jsonb,           -- campos do player
+  master_data jsonb not null default '{"level":1,"class_level":1,"blessing":"","curse":"","elements":"","contracts":[]}'::jsonb,
+  bars jsonb not null default '{"vida":{"cur":100,"max":100},"sanidade":{"cur":100,"max":100},"stamina":{"cur":100,"max":100}}'::jsonb,
+  skills jsonb not null default '{"magias":[],"passivas":[],"estilos":[]}'::jsonb,
+  photo_url text,
+  share_token text unique not null default replace(gen_random_uuid()::text, '-', ''),
+  version int not null default 1,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+create table if not exists character_shares (
+  character_id uuid references characters(id) on delete cascade,
+  user_id uuid references profiles(id) on delete cascade,
+  primary key (character_id, user_id)
+);
+
+create or replace function can_see_character(cid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select is_master()
+    or exists (select 1 from characters c where c.id = cid and c.owner_id = auth.uid())
+    or exists (select 1 from character_shares s where s.character_id = cid and s.user_id = auth.uid())
+$$;
+
+-- Player novo não pode nascer com campos do mestre alterados.
+create or replace function characters_before_insert() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not is_master() then
+    new.owner_id := auth.uid();
+    new.is_npc := false;
+    new.master_data := '{"level":1,"class_level":1,"blessing":"","curse":"","elements":"","contracts":[]}'::jsonb;
+    new.bars := '{"vida":{"cur":100,"max":100},"sanidade":{"cur":100,"max":100},"stamina":{"cur":100,"max":100}}'::jsonb;
+    new.skills := '{"magias":[],"passivas":[],"estilos":[]}'::jsonb;
+    new.coins := 0;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists trg_characters_before_insert on characters;
+create trigger trg_characters_before_insert before insert on characters
+  for each row execute function characters_before_insert();
+
+-- Regras de permissão por campo (quem não é mestre):
+--  * não mexe em master_data (Level, Benção, Maldição, Elementos, Contratos), nem nas barras, nem nas moedas
+--  * não mexe nos substatus (data.attrs); o bônus deles vem de estados (effects), que só o mestre cria
+--  * não mexe nos estilos de luta
+--  * magias e passivas: só pode ADICIONAR; depois de colocadas só o mestre edita/remove
+create or replace function characters_before_update() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  k text;
+  n int;
+  privileged boolean;
+begin
+  privileged := coalesce(current_setting('app.bypass', true), '') = '1' or is_master();
+  -- proteção contra ficha "esvaziada": um aparelho que recebeu a ficha incompleta não pode salvar por cima
+  if coalesce(current_setting('app.bypass', true), '') <> '1' and jsonb_typeof(old.data) = 'object' then
+    if (old.data ? 'name') and (new.data is null or jsonb_typeof(new.data) <> 'object' or not (new.data ? 'name')) then
+      raise exception 'A ficha chegou incompleta (sem o nome) e não foi salva. Recarregue a página.';
+    end if;
+    if (select count(*) from jsonb_object_keys(old.data)) >= 4
+       and jsonb_typeof(new.data) = 'object'
+       and (select count(*) from jsonb_object_keys(new.data)) * 2 < (select count(*) from jsonb_object_keys(old.data)) then
+      raise exception 'A ficha chegou incompleta e não foi salva (proteção contra perda de dados). Recarregue a página.';
+    end if;
+  end if;
+  if not privileged then
+    if new.master_data is distinct from old.master_data
+       or new.bars is distinct from old.bars
+       or new.is_npc is distinct from old.is_npc
+       or new.owner_id is distinct from old.owner_id
+       or new.share_token is distinct from old.share_token
+       or new.coins is distinct from old.coins then
+      raise exception 'Campo reservado ao mestre';
+    end if;
+    -- substatus (Força, Defesa, Velocidade, Inteligência, Sabedoria, Pontaria, Furtividade, Concentração): só o mestre
+    if coalesce(new.data->'attrs', '{}'::jsonb) is distinct from coalesce(old.data->'attrs', '{}'::jsonb) then
+      raise exception 'Substatus são reservados ao mestre';
+    end if;
+    -- estilos de luta: o player adiciona, edita e remove, mas não mexe no rank
+    -- (estilo novo nasce no F; um estilo que já existia mantém o rank que tinha)
+    if coalesce(new.skills->'estilos', '[]'::jsonb) is distinct from coalesce(old.skills->'estilos', '[]'::jsonb) then
+      new.skills := jsonb_set(coalesce(new.skills, '{}'::jsonb), '{estilos}', coalesce((
+        select jsonb_agg(case when jsonb_typeof(e.value) = 'object'
+                              then jsonb_set(e.value, '{rank}', to_jsonb(coalesce(
+                                     (select nullif(o.value->>'rank', '') from jsonb_array_elements(
+                                        case when jsonb_typeof(old.skills->'estilos') = 'array' then old.skills->'estilos' else '[]'::jsonb end) o
+                                      where o.value->>'id' = e.value->>'id' limit 1), 'F')))
+                              else e.value end order by e.ord)
+        from jsonb_array_elements(case when jsonb_typeof(new.skills->'estilos') = 'array' then new.skills->'estilos' else '[]'::jsonb end)
+             with ordinality as e(value, ord)), '[]'::jsonb));
+    end if;
+    foreach k in array array['magias', 'passivas'] loop
+      n := jsonb_array_length(coalesce(old.skills->k, '[]'::jsonb));
+      if jsonb_array_length(coalesce(new.skills->k, '[]'::jsonb)) < n then
+        raise exception 'Só o mestre pode remover % já colocadas', k;
+      end if;
+      if n > 0 and (
+        select jsonb_agg(e.value order by e.ord)
+        from jsonb_array_elements(new.skills->k) with ordinality as e(value, ord)
+        where e.ord <= n
+      ) is distinct from old.skills->k then
+        raise exception 'Só o mestre pode editar % já colocadas', k;
+      end if;
+      -- skill nova do player sempre nasce no rank F (só o mestre ou uma evolução muda o rank)
+      new.skills := jsonb_set(new.skills, array[k], coalesce((
+        select jsonb_agg(case when jsonb_typeof(e.value) = 'object' and e.ord > n then jsonb_set(e.value, '{rank}', '"F"') else e.value end order by e.ord)
+        from jsonb_array_elements(coalesce(new.skills->k, '[]'::jsonb)) with ordinality as e(value, ord)), '[]'::jsonb));
+    end loop;
+  end if;
+  new.version := old.version + 1;
+  new.updated_at := now();
+  return new;
+end $$;
+
+drop trigger if exists trg_characters_before_update on characters;
+create trigger trg_characters_before_update before update on characters
+  for each row execute function characters_before_update();
+
+-- ============ EFEITOS (BUFF / DEBUFF — só o mestre adiciona) ============
+create table if not exists effects (
+  id uuid primary key default gen_random_uuid(),
+  character_id uuid not null references characters(id) on delete cascade,
+  kind text not null default 'buff' check (kind in ('buff','debuff')),
+  icon text default '',
+  name text not null,
+  description text default '',
+  duration text default '',
+  mods jsonb not null default '[]'::jsonb,
+  created_at timestamptz default now()
+);
+
+alter table effects add column if not exists icon text default '';
+alter table effects add column if not exists duration text default '';
+alter table effects add column if not exists mods jsonb not null default '[]'::jsonb;
+alter table effects add column if not exists source text default '';
+alter table effects add column if not exists card_id uuid;
+alter table effects add column if not exists rarity text default '';
+
+-- ============ DADOS ============
+create table if not exists rolls (
+  id uuid primary key default gen_random_uuid(),
+  character_id uuid not null references characters(id) on delete cascade,
+  user_id uuid references profiles(id) on delete set null,
+  label text default '',
+  expr text not null,
+  total int not null,
+  detail jsonb default '{}'::jsonb,
+  created_at timestamptz default now()
+);
+
+-- ============ CARTAS (raridades, recompensas, garantia/pity, giros múltiplos, grimório) ============
+create table if not exists cards (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  description text default '',
+  position int default 0,                       -- vira o número romano da carta
+  created_at timestamptz default now()
+);
+alter table cards add column if not exists active boolean not null default true;
+alter table cards add column if not exists image text default '';
+alter table cards add column if not exists pity_lendario int not null default 100 check (pity_lendario >= 0); -- 0 = sem garantia
+alter table cards add column if not exists pity_mitico int not null default 0 check (pity_mitico >= 0);       -- 0 = sem garantia
+alter table cards add column if not exists pity_visivel boolean not null default true;                          -- false = player não vê o contador
+
+-- recompensas possíveis de cada carta (o player nunca lê esta tabela: só vê raridade e %)
+create table if not exists card_rewards (
+  id uuid primary key default gen_random_uuid(),
+  card_id uuid not null references cards(id) on delete cascade,
+  kind text not null default 'nada' check (kind in ('nada','item','buff','habilidade','evolucao','combo')),
+  rarity text not null default 'comum' check (rarity in ('comum','incomum','raro','epico','lendario','mitico','secreto','divino')),
+  weight numeric not null default 1 check (weight >= 0),
+  name text not null default '',
+  description text default '',
+  -- buff: {type:'buff'|'debuff', icon, duration, mods:[{target,kind,value}]}
+  -- habilidade: {skill:'magias'|'passivas'|'estilos', rank, cost, damage, range}
+  -- evolucao: {from, to}   item: {qty}   combo: {parts:[{kind,name,description,payload}]}
+  payload jsonb not null default '{}'::jsonb,
+  created_at timestamptz default now()
+);
+create index if not exists card_rewards_card on card_rewards(card_id);
+
+-- migra o formato antigo (cards.outcomes) para recompensas e remove a coluna
+do $$
+begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'cards' and column_name = 'outcomes') then
+    insert into card_rewards (card_id, kind, rarity, weight, name, description, payload)
+    select c.id,
+      case o->>'type' when 'nada' then 'nada' when 'buff' then 'buff' when 'debuff' then 'buff' else 'habilidade' end,
+      'comum',
+      greatest(coalesce((o->>'weight')::numeric, 1), 0),
+      coalesce(nullif(o->>'name', ''), nullif(o->>'label', ''), 'Nada acontece'),
+      coalesce(o->>'description', ''),
+      case o->>'type'
+        when 'buff' then jsonb_build_object('type', 'buff', 'icon', coalesce(o->>'icon', ''))
+        when 'debuff' then jsonb_build_object('type', 'debuff', 'icon', coalesce(o->>'icon', ''))
+        when 'magia' then jsonb_build_object('skill', 'magias', 'cost', coalesce(o->>'cost', ''), 'damage', coalesce(o->>'damage', ''), 'range', coalesce(o->>'range', ''))
+        when 'passiva' then jsonb_build_object('skill', 'passivas')
+        when 'estilo' then jsonb_build_object('skill', 'estilos', 'cost', coalesce(o->>'cost', ''), 'damage', coalesce(o->>'damage', ''), 'range', coalesce(o->>'range', ''))
+        else '{}'::jsonb end
+    from cards c, jsonb_array_elements(c.outcomes) o
+    where not exists (select 1 from card_rewards r where r.card_id = c.id);
+    alter table cards drop column outcomes;
+  end if;
+end $$;
+
+create table if not exists card_draws (
+  id uuid primary key default gen_random_uuid(),
+  character_id uuid not null references characters(id) on delete cascade,
+  card_id uuid not null references cards(id) on delete cascade,
+  status text not null default 'liberado' check (status in ('liberado','sorteado')),
+  result jsonb,
+  created_at timestamptz default now(),
+  drawn_at timestamptz
+);
+alter table card_draws add column if not exists spins int not null default 1 check (spins between 1 and 10);
+
+-- giros seguidos sem Lendário / sem Mítico, por ficha e carta
+create table if not exists card_pity (
+  character_id uuid not null references characters(id) on delete cascade,
+  card_id uuid not null references cards(id) on delete cascade,
+  pulls int not null default 0,
+  pulls_mitico int not null default 0,
+  primary key (character_id, card_id)
+);
+
+-- registro de cada giro (alimenta o grimório)
+create table if not exists card_log (
+  id uuid primary key default gen_random_uuid(),
+  character_id uuid not null references characters(id) on delete cascade,
+  card_id uuid not null references cards(id) on delete cascade,
+  card_name text,
+  reward_name text,
+  rarity text,
+  kind text,
+  created_at timestamptz default now()
+);
+create index if not exists card_log_char on card_log(character_id, card_id);
+
+-- avisos do resultado (ficam numa variável da transação e saem no JSON do giro)
+create or replace function sys_note(t text, nm text) returns void
+language plpgsql as $$
+begin
+  perform set_config('app.draw_notes', (coalesce(nullif(current_setting('app.draw_notes', true), ''), '[]')::jsonb
+          || jsonb_build_array(jsonb_build_object('type', t, 'name', nm)))::text, true);
+end $$;
+
+-- Buffs/debuffs de carta NÃO acumulam: para cada (carta, barra, sinal) só um valor conta.
+-- Raridade maior substitui o anterior; igual ou menor é recusada.
+create or replace function sys_card_buff(p_char uuid, p_card uuid, nm text, ds text, pl jsonb, rar text) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  ord text[] := array['comum','incomum','raro','epico','lendario','mitico','secreto','divino'];
+  new_rank int := coalesce(array_position(ord, rar), 1);
+  keep jsonb := '[]'::jsonb; m jsonb; e effects; old_rank int; sgn numeric;
+  blocked boolean; replaced boolean := false; had boolean := false; sub jsonb;
+begin
+  for m in select value from jsonb_array_elements(pl->'mods') limit 12 loop
+    -- barras (máximo, % ou pontos) e substatus (bônus em pontos)
+    if (m->>'target') not in ('vida','sanidade','stamina','forca','defesa','velocidade','inteligencia','sabedoria','pontaria','furtividade','concentracao') then continue; end if;
+    if coalesce(nullif(m->>'value', '')::numeric, 0) = 0 then continue; end if;
+    sgn := sign((m->>'value')::numeric);
+    had := true;
+    blocked := false;
+    for e in select * from effects
+              where character_id = p_char and source = 'carta' and card_id = p_card
+                and exists (select 1 from jsonb_array_elements(mods) x
+                             where x->>'target' = m->>'target' and sign(coalesce(nullif(x->>'value', '')::numeric, 0)) = sgn) loop
+      old_rank := coalesce(array_position(ord, e.rarity), 1);
+      if new_rank > old_rank then
+        replaced := true;
+        sub := coalesce((select jsonb_agg(x) from jsonb_array_elements(e.mods) x
+                          where not (x->>'target' = m->>'target' and sign(coalesce(nullif(x->>'value', '')::numeric, 0)) = sgn)), '[]'::jsonb);
+        if jsonb_array_length(sub) > 0 then update effects set mods = sub where id = e.id;
+        else delete from effects where id = e.id; end if;
+      else
+        blocked := true;
+      end if;
+    end loop;
+    if not blocked then
+      keep := keep || jsonb_build_array(jsonb_build_object('target', m->>'target', 'kind', case when m->>'kind' = 'flat' or (m->>'target') in ('forca','defesa','velocidade','inteligencia','sabedoria','pontaria','furtividade','concentracao') then 'flat' else 'pct' end,
+        'value', case when (m->>'target') in ('forca','defesa','velocidade','inteligencia','sabedoria','pontaria','furtividade','concentracao') then trunc((m->>'value')::numeric) else (m->>'value')::numeric end));
+    end if;
+  end loop;
+  if had and jsonb_array_length(keep) = 0 then perform sys_note('buff_refused', nm);
+  elsif replaced then perform sys_note('buff_replaced', nm); end if;
+  if jsonb_array_length(keep) > 0 then
+    insert into effects (character_id, kind, icon, name, description, duration, mods, source, card_id, rarity)
+    values (p_char, case when pl->>'type' = 'debuff' then 'debuff' else 'buff' end, coalesce(pl->>'icon', ''), nm, coalesce(ds, ''),
+            coalesce(pl->>'duration', ''), keep, 'carta', p_card, rar);
+  end if;
+end $$;
+revoke all on function sys_card_buff(uuid, uuid, text, text, jsonb, text) from public, anon, authenticated;
+
+-- Aplica UMA recompensa na ficha (item, estado, habilidade, evolução)
+create or replace function sys_apply_part(p_char uuid, k text, nm text, ds text, pl jsonb, p_card uuid, rar text) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  cur characters; skey text; q bigint; list jsonb; from_r text; to_r text;
+begin
+  pl := coalesce(pl, '{}'::jsonb);
+  select * into cur from characters where id = p_char;
+  if k = 'item' then
+    q := greatest(1, coalesce(nullif(pl->>'qty', '')::int, 1));
+    list := coalesce(cur.data->'items', '[]'::jsonb);
+    if exists (select 1 from jsonb_array_elements(list) x where lower(btrim(x->>'name')) = lower(btrim(nm))) then
+      list := (select jsonb_agg(case when lower(btrim(x->>'name')) = lower(btrim(nm))
+                                     then jsonb_set(x, '{qty}', to_jsonb(coalesce(nullif(x->>'qty', '')::int, 1) + q)) else x end)
+                 from jsonb_array_elements(list) x);
+    else
+      list := list || jsonb_build_array(jsonb_build_object('id', gen_random_uuid()::text, 'name', nm, 'qty', q, 'desc', coalesce(ds, ''), 'source', 'carta'));
+    end if;
+    update characters set data = jsonb_set(data, '{items}', list, true) where id = p_char;
+  elsif k = 'buff' then
+    if jsonb_typeof(pl->'mods') = 'array' and jsonb_array_length(pl->'mods') > 0 then
+      perform sys_card_buff(p_char, p_card, nm, ds, pl, rar);
+    else
+      insert into effects (character_id, kind, icon, name, description, duration, mods, source, card_id, rarity)
+      values (p_char, case when pl->>'type' = 'debuff' then 'debuff' else 'buff' end, coalesce(pl->>'icon', ''), nm, coalesce(ds, ''),
+              coalesce(pl->>'duration', ''), '[]'::jsonb, 'carta', p_card, rar);
+    end if;
+  elsif k = 'habilidade' then
+    skey := case when pl->>'skill' in ('magias', 'passivas', 'estilos') then pl->>'skill' else 'magias' end;
+    list := coalesce(cur.skills->skey, '[]'::jsonb);
+    if exists (select 1 from jsonb_array_elements(list) x where lower(btrim(x->>'name')) = lower(btrim(nm))) then
+      perform sys_note('skill_dup', nm);
+      return;
+    end if;
+    list := list || jsonb_build_array(jsonb_build_object(
+      'id', gen_random_uuid()::text, 'name', nm, 'description', coalesce(ds, ''),
+      'cost', coalesce(pl->>'cost', ''), 'damage', coalesce(pl->>'damage', ''), 'range', coalesce(pl->>'range', ''),
+      'rank', case when pl->>'rank' in ('F','E','D','C','B','A','S') then pl->>'rank' else 'F' end, 'source', 'carta'));
+    update characters set skills = jsonb_set(skills, array[skey], list, true) where id = p_char;
+  elsif k = 'moedas' then
+    q := greatest(0, coalesce(nullif(pl->>'coins', '')::numeric::bigint, 0));
+    update characters set coins = coins + q where id = p_char;
+  elsif k = 'evolucao' then
+    from_r := case when pl->>'from' in ('F','E','D','C','B','A','S') then pl->>'from' else 'F' end;
+    to_r := case when pl->>'to' in ('F','E','D','C','B','A','S') then pl->>'to' else 'E' end;
+    list := coalesce(cur.master_data->'evolutions', '[]'::jsonb);
+    if exists (select 1 from jsonb_array_elements(list) x where lower(btrim(x->>'name')) = lower(btrim(nm)) and x->>'from' = from_r and x->>'to' = to_r) then
+      list := (select jsonb_agg(case when lower(btrim(x->>'name')) = lower(btrim(nm)) and x->>'from' = from_r and x->>'to' = to_r
+                                     then jsonb_set(x, '{qty}', to_jsonb(coalesce(nullif(x->>'qty', '')::int, 1) + 1)) else x end)
+                 from jsonb_array_elements(list) x);
+    else
+      list := list || jsonb_build_array(jsonb_build_object('id', gen_random_uuid()::text, 'name', nm, 'description', coalesce(ds, ''),
+                                                           'from', from_r, 'to', to_r, 'qty', 1, 'source', 'carta'));
+    end if;
+    update characters set master_data = jsonb_set(master_data, '{evolutions}', list, true) where id = p_char;
+  end if;
+end $$;
+revoke all on function sys_apply_part(uuid, text, text, text, jsonb, uuid, text) from public, anon, authenticated;
+
+-- sorteio de UM giro. p_force: null | 'epico' (Épico ou melhor) | 'lendario'. A garantia (pity) tem prioridade.
+create or replace function sys_draw_one(p_char uuid, p_card uuid, p_force text default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  part jsonb; cd cards; rw card_rewards;
+  total numeric; r numeric; acc numeric := 0; pl jsonb;
+  v_pulls int; v_pm int; mode text; modes text[]; m text; guaranteed text := null; notes jsonb;
+  epic text[] := array['epico','lendario','mitico','secreto','divino'];
+begin
+  select * into cd from cards where id = p_card;
+  if not found then raise exception 'Carta não encontrada'; end if;
+  perform set_config('app.draw_notes', '[]', true);
+
+  insert into card_pity (character_id, card_id) values (p_char, p_card) on conflict do nothing;
+  select t.pulls, t.pulls_mitico into v_pulls, v_pm from card_pity t where t.character_id = p_char and t.card_id = p_card for update;
+
+  modes := array[]::text[];
+  if cd.pity_mitico > 0 and v_pm + 1 >= cd.pity_mitico then modes := array_append(modes, 'pity_m'); end if;
+  if cd.pity_lendario > 0 and v_pulls + 1 >= cd.pity_lendario then modes := array_append(modes, 'pity'); end if;
+  if p_force is not null then modes := array_append(modes, p_force); end if;
+  modes := array_append(modes, 'normal');
+  foreach m in array modes loop
+    select coalesce(sum(weight), 0) into total from card_rewards
+      where card_id = p_card and weight > 0
+        and case m when 'pity_m' then rarity = 'mitico' when 'pity' then rarity = 'lendario' when 'lendario' then rarity = 'lendario'
+                   when 'epico' then rarity = any(epic) else true end;
+    if total > 0 then mode := m; exit; end if;
+  end loop;
+  if mode is null then raise exception 'Esta carta ainda não tem recompensas'; end if;
+  if mode = 'pity_m' then guaranteed := 'mitico'; elsif mode = 'pity' then guaranteed := 'lendario';
+  elsif mode in ('epico', 'lendario') then guaranteed := mode; end if;
+
+  r := random() * total;
+  for rw in select * from card_rewards
+             where card_id = p_card and weight > 0
+               and case mode when 'pity_m' then rarity = 'mitico' when 'pity' then rarity = 'lendario' when 'lendario' then rarity = 'lendario'
+                             when 'epico' then rarity = any(epic) else true end
+             order by created_at, id loop
+    acc := acc + rw.weight;
+    if r < acc then exit; end if;
+  end loop;
+
+  perform set_config('app.bypass', '1', true);
+  pl := coalesce(rw.payload, '{}'::jsonb);
+  if rw.kind = 'combo' then
+    if jsonb_typeof(pl->'parts') = 'array' then
+      for part in select value from jsonb_array_elements(pl->'parts') limit 12 loop
+        if part->>'kind' in ('item', 'buff', 'habilidade', 'evolucao', 'moedas') then
+          perform sys_apply_part(p_char, part->>'kind', coalesce(nullif(part->>'name', ''), rw.name),
+                                 coalesce(nullif(part->>'description', ''), rw.description), part->'payload', p_card, rw.rarity);
+        end if;
+      end loop;
+    end if;
+  elsif rw.kind <> 'nada' then
+    perform sys_apply_part(p_char, rw.kind, rw.name, rw.description, pl, p_card, rw.rarity);
+  end if;
+
+  insert into card_log (character_id, card_id, card_name, reward_name, rarity, kind)
+  values (p_char, p_card, cd.name, rw.name, rw.rarity, rw.kind);
+
+  v_pulls := case when rw.rarity = any(array['lendario','mitico','secreto','divino']) and rw.kind <> 'nada' then 0 else v_pulls + 1 end;
+  v_pm := case when rw.rarity = any(array['mitico','secreto','divino']) and rw.kind <> 'nada' then 0 else v_pm + 1 end;
+  update card_pity t set pulls = v_pulls, pulls_mitico = v_pm where t.character_id = p_char and t.card_id = p_card;
+  notes := coalesce(nullif(current_setting('app.draw_notes', true), ''), '[]')::jsonb;
+
+  return jsonb_build_object(
+    'card', jsonb_build_object('id', cd.id, 'name', cd.name, 'number', cd.position),
+    'pity', case when cd.pity_visivel or is_master()
+                 then jsonb_build_object('pulls', v_pulls, 'limit', cd.pity_lendario, 'pulls_mitico', v_pm, 'limit_mitico', cd.pity_mitico)
+                 else jsonb_build_object('pulls', 0, 'limit', 0, 'pulls_mitico', 0, 'limit_mitico', 0) end,
+    'reward', jsonb_build_object('name', rw.name, 'description', rw.description, 'rarity', rw.rarity, 'kind', rw.kind,
+                                 'payload', pl, 'notes', notes,
+                                 'guaranteed', case when cd.pity_visivel or is_master() then guaranteed else null end));
+end $$;
+revoke all on function sys_draw_one(uuid, uuid, text) from public, anon, authenticated;
+
+-- O player sorteia pelo servidor (não dá para trapacear no navegador). Cada "liberação" do mestre tem 1 a 10 giros.
+-- Com 10 giros, se nenhum deu Épico (ou melhor), o 10º é sorteado só entre Épico+.
+create or replace function draw_card(p_draw uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  d card_draws; ch characters; one jsonb; rewards jsonb := '[]'::jsonb; last_out jsonb; i int; got_epic boolean := false; res jsonb;
+begin
+  select * into d from card_draws where id = p_draw for update;
+  if not found then raise exception 'Sorteio não encontrado'; end if;
+  select * into ch from characters where id = d.character_id for update;
+  if not (is_master() or (ch.owner_id = auth.uid() and not ch.is_npc)) then raise exception 'Sem permissão'; end if;
+  if d.status <> 'liberado' then raise exception 'Esse sorteio já foi feito'; end if;
+  for i in 1..d.spins loop
+    one := sys_draw_one(d.character_id, d.card_id, case when d.spins = 10 and i = 10 and not got_epic then 'epico' else null end);
+    if (one->'reward'->>'kind') <> 'nada' and (one->'reward'->>'rarity') = any(array['epico','lendario','mitico','secreto','divino']) then got_epic := true; end if;
+    rewards := rewards || jsonb_build_array(one->'reward');
+    last_out := one;
+  end loop;
+  res := jsonb_build_object('card', last_out->'card', 'pity', last_out->'pity', 'rewards', rewards);
+  update card_draws set status = 'sorteado', result = res, drawn_at = now() where id = d.id;
+  return res;
+end $$;
+grant execute on function draw_card(uuid) to authenticated;
+
+-- chances por raridade (o player vê só raridade e %, nunca as recompensas; Secreto e Divino ficam ocultos = null)
+create or replace function card_odds(p_card uuid, p_char uuid default null) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare total numeric; res jsonb; ch characters; cd cards; v_pulls int := 0; v_pm int := 0;
+begin
+  select * into cd from cards where id = p_card;
+  if not found then raise exception 'Carta indisponível'; end if;
+  if not is_master() then
+    select * into ch from characters where id = p_char;
+    if not found or ch.owner_id is distinct from auth.uid() then raise exception 'Sem permissão'; end if;
+    if not exists (select 1 from card_draws d where d.card_id = p_card and d.character_id = p_char) then raise exception 'Carta indisponível'; end if;
+  end if;
+  if p_char is not null then
+    select coalesce(max(t.pulls), 0), coalesce(max(t.pulls_mitico), 0) into v_pulls, v_pm from card_pity t where t.character_id = p_char and t.card_id = p_card;
+  end if;
+  select coalesce(sum(weight), 0) into total from card_rewards where card_id = p_card and weight > 0;
+  if total <= 0 then
+    return jsonb_build_object('odds', '[]'::jsonb, 'pity', jsonb_build_object('pulls', v_pulls, 'limit', 0, 'pulls_mitico', v_pm, 'limit_mitico', 0));
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('rarity', g.grp, 'chance', case when g.grp in ('secreto','divino') then null else round(g.w / total * 100, 2) end) order by g.ord), '[]'::jsonb) into res
+  from (
+    select case when kind = 'nada' then 'nada' else rarity end as grp,
+           case when kind = 'nada' then 99
+                else coalesce(array_position(array['comum','incomum','raro','epico','lendario','mitico','secreto','divino'], rarity), 1) end as ord,
+           sum(weight) as w
+    from card_rewards where card_id = p_card and weight > 0
+    group by 1, 2
+  ) g;
+  if not cd.pity_visivel and not is_master() then
+    return jsonb_build_object('odds', res, 'pity', jsonb_build_object('pulls', 0, 'limit', 0, 'pulls_mitico', 0, 'limit_mitico', 0));
+  end if;
+  return jsonb_build_object('odds', res, 'pity', jsonb_build_object('pulls', v_pulls,
+    'limit', case when exists (select 1 from card_rewards where card_id = p_card and rarity = 'lendario' and weight > 0) then cd.pity_lendario else 0 end,
+    'pulls_mitico', v_pm,
+    'limit_mitico', case when exists (select 1 from card_rewards where card_id = p_card and rarity = 'mitico' and weight > 0) then cd.pity_mitico else 0 end));
+end $$;
+grant execute on function card_odds(uuid, uuid) to authenticated;
+
+-- grimório: raridades já tiradas por carta (só das cartas que o mestre já liberou para a ficha)
+create or replace function card_grimoire(p_char uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare ch characters;
+begin
+  select * into ch from characters where id = p_char;
+  if not found or not (is_master() or ch.owner_id = auth.uid()) then raise exception 'Sem permissão'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('card_id', c.id, 'number', c.position, 'name', c.name, 'image', c.image,
+      'rarities', coalesce((select jsonb_object_agg(x.rarity, x.n) from (
+          select l.rarity, count(*) as n from card_log l where l.character_id = p_char and l.card_id = c.id and l.kind <> 'nada' group by l.rarity) x), '{}'::jsonb),
+      'draws', (select count(*) from card_log l where l.character_id = p_char and l.card_id = c.id)) order by c.position, c.created_at)
+    from cards c where exists (select 1 from card_draws d where d.card_id = c.id and d.character_id = p_char)), '[]'::jsonb);
+end $$;
+grant execute on function card_grimoire(uuid) to authenticated;
+
+-- ============ EVOLUÇÃO DE SKILLS (rank F → S) ============
+-- Itens de evolução ficam em master_data.evolutions: [{id,name,description,from,to,qty}]
+-- O player gasta um item numa skill de rank igual ao "from"; ela passa para o rank "to".
+create or replace function use_evolution(p_char uuid, p_item text, p_kind text, p_skill text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  ch characters; ev jsonb; sk jsonb; frm text; to_r text;
+begin
+  select * into ch from characters where id = p_char for update;
+  if not found then raise exception 'Ficha não encontrada'; end if;
+  if not (is_master() or (ch.owner_id = auth.uid() and not ch.is_npc)) then raise exception 'Sem permissão'; end if;
+  if p_kind not in ('magias', 'passivas', 'estilos') then raise exception 'Tipo de skill inválido'; end if;
+  select e into ev from jsonb_array_elements(coalesce(ch.master_data->'evolutions', '[]'::jsonb)) e where e->>'id' = p_item;
+  if ev is null then raise exception 'Item de evolução não encontrado'; end if;
+  select s into sk from jsonb_array_elements(coalesce(ch.skills->p_kind, '[]'::jsonb)) s where s->>'id' = p_skill;
+  if sk is null then raise exception 'Skill não encontrada'; end if;
+  frm := coalesce(nullif(ev->>'from', ''), 'F');
+  to_r := coalesce(nullif(ev->>'to', ''), 'E');
+  if coalesce(sk->>'rank', 'F') <> frm then
+    raise exception 'Este item evolui skills de rank % (esta skill é rank %)', frm, coalesce(sk->>'rank', 'F');
+  end if;
+  perform set_config('app.bypass', '1', true);
+  update characters set
+    skills = jsonb_set(skills, array[p_kind], (
+      select jsonb_agg(case when s->>'id' = p_skill then jsonb_set(s, '{rank}', to_jsonb(to_r)) else s end)
+      from jsonb_array_elements(skills->p_kind) s)),
+    master_data = jsonb_set(master_data, '{evolutions}', coalesce((
+      select jsonb_agg(case when e->>'id' = p_item then jsonb_set(e, '{qty}', to_jsonb(coalesce(nullif(e->>'qty', '')::int, 1) - 1)) else e end)
+             filter (where not (e->>'id' = p_item and coalesce(nullif(e->>'qty', '')::int, 1) <= 1))
+      from jsonb_array_elements(master_data->'evolutions') e), '[]'::jsonb), true)
+  where id = p_char;
+  return jsonb_build_object('skill', p_skill, 'kind', p_kind, 'rank', to_r);
+end $$;
+grant execute on function use_evolution(uuid, text, text, text) to authenticated;
+
+-- ============ PARTY ============
+create table if not exists parties (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  owner_id uuid references profiles(id) on delete cascade,
+  created_at timestamptz default now()
+);
+
+create table if not exists party_members (
+  id uuid primary key default gen_random_uuid(),
+  party_id uuid not null references parties(id) on delete cascade,
+  character_id uuid not null references characters(id) on delete cascade,
+  character_name text default '',
+  is_npc boolean default false,
+  status text not null default 'pendente' check (status in ('pendente','aceito')),
+  created_at timestamptz default now(),
+  unique (party_id, character_id)
+);
+
+-- Fichas que podem ser convidadas: todos os players; NPCs só os compartilhados com você (mestre vê todos).
+create or replace function list_invitable() returns table (id uuid, name text, is_npc boolean, owner_name text)
+language sql stable security definer set search_path = public as $$
+  select c.id, coalesce(nullif(c.data->>'name',''), 'Sem nome'), c.is_npc, coalesce(p.display_name, '')
+  from characters c left join profiles p on p.id = c.owner_id
+  where auth.uid() is not null and (
+    (not c.is_npc)
+    or is_master()
+    or exists (select 1 from character_shares s where s.character_id = c.id and s.user_id = auth.uid())
+  )
+  order by c.is_npc, 2
+$$;
+
+create or replace function invite_to_party(p_party uuid, p_character uuid) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare pt parties; ch characters; st text; mid uuid;
+begin
+  select * into pt from parties where id = p_party;
+  if not found then raise exception 'Party não encontrada'; end if;
+  if not (is_master() or pt.owner_id = auth.uid()) then raise exception 'Só quem criou a party convida'; end if;
+  select * into ch from characters where id = p_character;
+  if not found then raise exception 'Ficha não encontrada'; end if;
+  if ch.is_npc then st := case when is_master() then 'aceito' else 'pendente' end;
+  else st := case when ch.owner_id = auth.uid() then 'aceito' else 'pendente' end;
+  end if;
+  insert into party_members (party_id, character_id, character_name, is_npc, status)
+  values (p_party, p_character, coalesce(nullif(ch.data->>'name',''), 'Sem nome'), ch.is_npc, st)
+  on conflict (party_id, character_id) do nothing
+  returning id into mid;
+  return mid;
+end $$;
+
+-- Player aceita/recusa convite da própria ficha; NPC só o mestre decide.
+create or replace function respond_invite(p_member uuid, p_accept boolean) returns void
+language plpgsql security definer set search_path = public as $$
+declare m party_members; ch characters;
+begin
+  select * into m from party_members where id = p_member;
+  if not found then raise exception 'Convite não encontrado'; end if;
+  select * into ch from characters where id = m.character_id;
+  if ch.is_npc then
+    if not is_master() then raise exception 'Só o mestre decide sobre NPCs'; end if;
+  else
+    if not (is_master() or ch.owner_id = auth.uid()) then raise exception 'Sem permissão'; end if;
+  end if;
+  if p_accept then update party_members set status = 'aceito' where id = p_member;
+  else delete from party_members where id = p_member;
+  end if;
+end $$;
+
+-- ============ COMBATE (rastreador de iniciativa do mestre) ============
+create table if not exists combat_state (
+  owner_id uuid primary key references profiles(id) on delete cascade,
+  round int not null default 1,
+  turn int not null default 0,
+  entries jsonb not null default '[]'::jsonb,   -- [{character_id, init}]
+  updated_at timestamptz default now()
+);
+alter table combat_state enable row level security;
+drop policy if exists combat_master on combat_state;
+create policy combat_master on combat_state for all to authenticated
+  using (is_master() and owner_id = auth.uid()) with check (is_master() and owner_id = auth.uid());
+
+-- ============ LEITURA POR LINK (sem login) ============
+create or replace function bar_pct(b jsonb) returns int
+language sql immutable as $$
+  select case when coalesce((b->>'max')::numeric, 0) > 0
+    then greatest(0, least(100, round((b->>'cur')::numeric * 100 / (b->>'max')::numeric)))::int
+    else 0 end
+$$;
+
+-- % da barra já considerando efeitos que alteram o máximo (mods: [{target, kind: pct|flat, value}])
+create or replace function bar_pct_eff(b jsonb, k text, cid uuid) returns int
+language plpgsql stable security definer set search_path = public as $$
+declare p numeric := 0; f numeric := 0; mx numeric; cu numeric;
+begin
+  select coalesce(sum(case when coalesce(x->>'kind','pct') = 'flat' then 0 else coalesce(nullif(x->>'value','')::numeric, 0) end), 0),
+         coalesce(sum(case when coalesce(x->>'kind','pct') = 'flat' then coalesce(nullif(x->>'value','')::numeric, 0) else 0 end), 0)
+    into p, f
+    from effects e, jsonb_array_elements(coalesce(e.mods, '[]'::jsonb)) x
+   where e.character_id = cid and x->>'target' = k;
+  mx := greatest(1, round(coalesce((b->>'max')::numeric, 1) * (1 + p / 100) + f));
+  cu := least(coalesce((b->>'cur')::numeric, 0), mx);
+  return least(100, round(cu * 100 / mx))::int;
+end $$;
+
+revoke all on function bar_pct_eff(jsonb, text, uuid) from public, anon, authenticated;
+
+create or replace function get_character_by_token(t text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare c characters;
+begin
+  select * into c from characters where share_token = t;
+  if not found then return null; end if;
+  return jsonb_build_object(
+    'data', c.data,
+    'master_data', c.master_data,
+    'skills', c.skills,
+    'photo_url', c.photo_url,
+    'is_npc', c.is_npc,
+    'bars_pct', jsonb_build_object(
+      'vida', bar_pct_eff(c.bars->'vida', 'vida', c.id),
+      'sanidade', bar_pct_eff(c.bars->'sanidade', 'sanidade', c.id),
+      'stamina', bar_pct_eff(c.bars->'stamina', 'stamina', c.id)
+    ),
+    'effects', coalesce((
+      select jsonb_agg(jsonb_build_object('kind', e.kind, 'icon', e.icon, 'name', e.name, 'description', e.description, 'duration', e.duration, 'mods', e.mods) order by e.created_at)
+      from effects e where e.character_id = c.id
+    ), '[]'::jsonb)
+  );
+end $$;
+
+grant execute on function get_character_by_token(text) to anon, authenticated;
+
+-- ============ RLS ============
+alter table profiles enable row level security;
+alter table characters enable row level security;
+alter table character_shares enable row level security;
+alter table effects enable row level security;
+alter table rolls enable row level security;
+alter table cards enable row level security;
+alter table card_draws enable row level security;
+alter table card_rewards enable row level security;
+alter table card_pity enable row level security;
+alter table card_log enable row level security;
+alter table parties enable row level security;
+alter table party_members enable row level security;
+
+drop policy if exists profiles_select on profiles;
+create policy profiles_select on profiles for select to authenticated using (id = auth.uid() or is_master());
+drop policy if exists profiles_update on profiles;
+create policy profiles_update on profiles for update to authenticated
+  using (id = auth.uid() or is_master()) with check (is_master() or role = 'player');
+
+drop policy if exists characters_select on characters;
+create policy characters_select on characters for select to authenticated using (owner_id = auth.uid() or can_see_character(id));
+drop policy if exists characters_insert on characters;
+create policy characters_insert on characters for insert to authenticated
+  with check (is_master() or (owner_id = auth.uid() and not is_npc));
+drop policy if exists characters_update on characters;
+create policy characters_update on characters for update to authenticated
+  using (is_master() or (owner_id = auth.uid() and not is_npc))
+  with check (is_master() or (owner_id = auth.uid() and not is_npc));
+drop policy if exists characters_delete on characters;
+create policy characters_delete on characters for delete to authenticated
+  using (is_master() or (owner_id = auth.uid() and not is_npc));
+
+drop policy if exists shares_select on character_shares;
+create policy shares_select on character_shares for select to authenticated using (is_master() or user_id = auth.uid());
+drop policy if exists shares_write on character_shares;
+create policy shares_write on character_shares for all to authenticated using (is_master()) with check (is_master());
+
+drop policy if exists effects_select on effects;
+create policy effects_select on effects for select to authenticated using (can_see_character(character_id));
+drop policy if exists effects_write on effects;
+create policy effects_write on effects for all to authenticated using (is_master()) with check (is_master());
+
+drop policy if exists rolls_select on rolls;
+create policy rolls_select on rolls for select to authenticated using (can_see_character(character_id));
+drop policy if exists rolls_insert on rolls;
+create policy rolls_insert on rolls for insert to authenticated
+  with check (user_id = auth.uid() and can_see_character(character_id));
+drop policy if exists rolls_delete on rolls;
+create policy rolls_delete on rolls for delete to authenticated using (is_master());
+
+drop policy if exists cards_select on cards;
+create policy cards_select on cards for select to authenticated using (
+  is_master() or exists (select 1 from card_draws d where d.card_id = cards.id and can_see_character(d.character_id)));
+drop policy if exists cards_write on cards;
+create policy cards_write on cards for all to authenticated using (is_master()) with check (is_master());
+
+drop policy if exists rewards_master on card_rewards;
+create policy rewards_master on card_rewards for all to authenticated using (is_master()) with check (is_master());
+drop policy if exists pity_master on card_pity;
+create policy pity_master on card_pity for select to authenticated using (is_master());
+drop policy if exists log_select on card_log;
+create policy log_select on card_log for select to authenticated using (can_see_character(character_id));
+
+drop policy if exists draws_select on card_draws;
+create policy draws_select on card_draws for select to authenticated using (can_see_character(character_id));
+drop policy if exists draws_write on card_draws;
+create policy draws_write on card_draws for all to authenticated using (is_master()) with check (is_master());
+
+drop policy if exists parties_select on parties;
+create policy parties_select on parties for select to authenticated using (true);
+drop policy if exists parties_insert on parties;
+create policy parties_insert on parties for insert to authenticated with check (owner_id = auth.uid());
+drop policy if exists parties_delete on parties;
+create policy parties_delete on parties for delete to authenticated using (owner_id = auth.uid() or is_master());
+
+drop policy if exists pm_select on party_members;
+create policy pm_select on party_members for select to authenticated using (true);
+drop policy if exists pm_delete on party_members;
+create policy pm_delete on party_members for delete to authenticated using (
+  is_master()
+  or exists (select 1 from parties p where p.id = party_id and p.owner_id = auth.uid())
+  or exists (select 1 from characters c where c.id = character_id and c.owner_id = auth.uid())
+);
+
+-- ============ STORAGE (fotos) ============
+insert into storage.buckets (id, name, public) values ('photos', 'photos', true) on conflict (id) do nothing;
+
+drop policy if exists photos_read on storage.objects;
+create policy photos_read on storage.objects for select using (bucket_id = 'photos');
+drop policy if exists photos_insert on storage.objects;
+create policy photos_insert on storage.objects for insert to authenticated with check (bucket_id = 'photos');
+drop policy if exists photos_update on storage.objects;
+create policy photos_update on storage.objects for update to authenticated using (bucket_id = 'photos');
+
+-- ============ REALTIME ============
+do $$
+declare t text;
+begin
+  foreach t in array array['characters','effects','rolls','card_draws','card_log','party_members','parties'] loop
+    begin
+      execute format('alter publication supabase_realtime add table %I', t);
+    exception when duplicate_object then null;
+    end;
+  end loop;
+end $$;
+
+-- ============ MOEDAS, LOJA E APOSTA EM CARTAS ============
+-- Moedas ficam na ficha; só o mestre altera direto (o trigger bloqueia o resto). Compras e apostas passam por funções do servidor.
+alter table characters add column if not exists coins bigint not null default 0;
+alter table characters drop constraint if exists characters_coins_check;
+alter table characters add constraint characters_coins_check check (coins >= 0);
+
+-- preço por giro: NULL = a carta não está à venda (só o mestre libera); 0 = grátis; >0 = moedas por giro
+alter table cards add column if not exists price bigint;
+alter table cards drop constraint if exists cards_price_check;
+alter table cards add constraint cards_price_check check (price is null or price >= 0);
+
+-- recompensa nova: moedas (payload: {coins: N})
+alter table card_rewards drop constraint if exists card_rewards_kind_check;
+alter table card_rewards add constraint card_rewards_kind_check
+  check (kind in ('nada','item','buff','habilidade','evolucao','combo','moedas'));
+
+create table if not exists shop_items (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  description text not null default '',
+  image text not null default '',
+  kind text not null default 'item' check (kind in ('item','habilidade')),
+  category text not null default '',
+  price bigint not null default 0 check (price >= 0),
+  stock integer check (stock is null or stock >= 0),                       -- vazio = ilimitado
+  max_per_player integer check (max_per_player is null or max_per_player >= 1), -- vazio = ilimitado
+  payload jsonb not null default '{}'::jsonb,   -- item: {qty} por compra | habilidade: {skill, rank, cost, damage, range}
+  active boolean not null default true,
+  sort integer not null default 0,
+  created_at timestamptz not null default now()
+);
+create table if not exists shop_purchases (
+  id uuid primary key default gen_random_uuid(),
+  item_id uuid not null references shop_items(id) on delete cascade,
+  character_id uuid not null references characters(id) on delete cascade,
+  qty integer not null check (qty > 0),
+  price bigint not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists shop_purchases_item on shop_purchases(item_id);
+create index if not exists shop_purchases_char on shop_purchases(character_id);
+
+alter table shop_items enable row level security;
+alter table shop_purchases enable row level security;
+drop policy if exists shop_items_select on shop_items;
+create policy shop_items_select on shop_items for select to authenticated using (active or is_master());
+drop policy if exists shop_items_write on shop_items;
+create policy shop_items_write on shop_items for all to authenticated using (is_master()) with check (is_master());
+drop policy if exists shop_purchases_select on shop_purchases;
+create policy shop_purchases_select on shop_purchases for select to authenticated using (can_see_character(character_id));
+-- bancos antigos: valores de moedas passam a bigint (1 Ouro Estelar = 10 bilhões de Bronze)
+alter table characters alter column coins type bigint;
+alter table cards alter column price type bigint;
+alter table shop_items alter column price type bigint;
+alter table shop_purchases alter column price type bigint;
+
+-- sem política de escrita em shop_purchases: só buy_item (security definer) grava
+
+-- vitrine: itens ativos + quanto já foi vendido + quanto esta ficha já comprou
+-- bancos antigos: a função devolvia price integer; precisa apagar antes de mudar o tipo de retorno
+drop function if exists shop_overview(uuid);
+create or replace function shop_overview(p_char uuid)
+returns table (id uuid, name text, description text, image text, kind text, category text, price bigint,
+               stock integer, max_per_player integer, payload jsonb, sold bigint, mine bigint)
+language sql stable security definer set search_path = public as $$
+  select i.id, i.name, i.description, i.image, i.kind, i.category, i.price, i.stock, i.max_per_player, i.payload,
+         coalesce((select sum(p.qty) from shop_purchases p where p.item_id = i.id), 0),
+         coalesce((select sum(p.qty) from shop_purchases p where p.item_id = i.id and p.character_id = p_char), 0)
+    from shop_items i
+   where i.active and can_see_character(p_char)
+   order by i.sort, i.created_at;
+$$;
+grant execute on function shop_overview(uuid) to authenticated;
+
+-- compra: valida dono, estoque, limite e saldo; desconta e entrega (item na lista de itens, habilidade nas skills)
+create or replace function buy_item(p_char uuid, p_item uuid, p_qty integer default 1) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  ch characters; it shop_items; sold int; mine int; cost bigint; per int; skey text; list jsonb; pl jsonb;
+begin
+  if p_qty is null or p_qty < 1 or p_qty > 99 then raise exception 'Quantidade inválida'; end if;
+  select * into ch from characters where id = p_char for update;
+  if not found then raise exception 'Ficha não encontrada'; end if;
+  if not (is_master() or (ch.owner_id = auth.uid() and not ch.is_npc)) then raise exception 'Sem permissão'; end if;
+  select * into it from shop_items where id = p_item and active for update;
+  if not found then raise exception 'Item indisponível'; end if;
+  pl := coalesce(it.payload, '{}'::jsonb);
+
+  if it.kind = 'habilidade' then
+    if p_qty <> 1 then raise exception 'Habilidades são compradas uma de cada vez'; end if;
+    skey := case when pl->>'skill' in ('magias', 'passivas', 'estilos') then pl->>'skill' else 'magias' end;
+    if exists (select 1 from jsonb_array_elements(coalesce(ch.skills->skey, '[]'::jsonb)) x
+                where lower(btrim(x->>'name')) = lower(btrim(it.name))) then
+      raise exception 'Você já tem esta habilidade';
+    end if;
+  end if;
+
+  select coalesce(sum(qty), 0) into sold from shop_purchases where item_id = p_item;
+  if it.stock is not null and sold + p_qty > it.stock then raise exception 'Estoque insuficiente'; end if;
+  select coalesce(sum(qty), 0) into mine from shop_purchases where item_id = p_item and character_id = p_char;
+  if it.max_per_player is not null and mine + p_qty > it.max_per_player then raise exception 'Limite por personagem atingido'; end if;
+
+  cost := it.price * p_qty;
+  if ch.coins < cost then raise exception 'Moedas insuficientes'; end if;
+
+  perform set_config('app.bypass', '1', true);
+  if it.kind = 'habilidade' then
+    list := coalesce(ch.skills->skey, '[]'::jsonb) || jsonb_build_array(jsonb_build_object(
+      'id', gen_random_uuid()::text, 'name', it.name, 'description', it.description,
+      'cost', coalesce(pl->>'cost', ''), 'damage', coalesce(pl->>'damage', ''), 'range', coalesce(pl->>'range', ''),
+      'rank', case when pl->>'rank' in ('F','E','D','C','B','A','S') then pl->>'rank' else 'F' end, 'source', 'loja'));
+    update characters set coins = coins - cost, skills = jsonb_set(skills, array[skey], list, true) where id = p_char;
+  else
+    per := greatest(1, coalesce(nullif(pl->>'qty', '')::int, 1)) * p_qty;
+    list := coalesce(ch.data->'items', '[]'::jsonb);
+    if exists (select 1 from jsonb_array_elements(list) x where lower(btrim(x->>'name')) = lower(btrim(it.name))) then
+      list := (select jsonb_agg(case when lower(btrim(x->>'name')) = lower(btrim(it.name))
+                                     then jsonb_set(x, '{qty}', to_jsonb(coalesce(nullif(x->>'qty', '')::int, 1) + per)) else x end)
+                 from jsonb_array_elements(list) x);
+    else
+      list := list || jsonb_build_array(jsonb_build_object('id', gen_random_uuid()::text, 'name', it.name, 'qty', per, 'desc', it.description, 'source', 'loja'));
+    end if;
+    update characters set coins = coins - cost, data = jsonb_set(data, '{items}', list, true) where id = p_char;
+  end if;
+  insert into shop_purchases (item_id, character_id, qty, price) values (p_item, p_char, p_qty, it.price);
+  return jsonb_build_object('coins', ch.coins - cost, 'name', it.name, 'kind', it.kind, 'paid', cost);
+end $$;
+grant execute on function buy_item(uuid, uuid, integer) to authenticated;
+
+-- mestre: dar, tirar (p_set = false, valor positivo ou negativo) ou definir o saldo (p_set = true)
+-- a versão antiga (integer) ficaria duplicada e o site não saberia qual chamar
+drop function if exists adjust_coins(uuid, integer, boolean);
+create or replace function adjust_coins(p_char uuid, p_amount bigint, p_set boolean default false) returns bigint
+language plpgsql security definer set search_path = public as $$
+declare v bigint;
+begin
+  if not is_master() then raise exception 'Só o mestre mexe nas moedas'; end if;
+  if p_amount is null then raise exception 'Valor inválido'; end if;
+  update characters set coins = case when p_set then greatest(0, p_amount) else greatest(0, coins + p_amount) end
+   where id = p_char returning coins into v;
+  if not found then raise exception 'Ficha não encontrada'; end if;
+  return v;
+end $$;
+grant execute on function adjust_coins(uuid, bigint, boolean) to authenticated;
+
+-- cartas que o player pode apostar (ativas e com preço definido). Nunca expõe as recompensas.
+create or replace function cards_for_bet(p_char uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name, 'description', c.description,
+                                               'image', c.image, 'position', c.position, 'price', c.price) order by c.position), '[]'::jsonb)
+    from cards c
+   where c.active and c.price is not null and can_see_character(p_char);
+$$;
+grant execute on function cards_for_bet(uuid) to authenticated;
+
+-- aposta: cobra (preço x giros), cria o sorteio e já sorteia no servidor, tudo na mesma transação
+create or replace function bet_card(p_char uuid, p_card uuid, p_spins integer default 1) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare ch characters; cd cards; cost bigint; did uuid; res jsonb;
+begin
+  if p_spins is null or p_spins < 1 or p_spins > 10 then raise exception 'Giros inválidos (1 a 10)'; end if;
+  select * into ch from characters where id = p_char for update;
+  if not found then raise exception 'Ficha não encontrada'; end if;
+  if not (is_master() or (ch.owner_id = auth.uid() and not ch.is_npc)) then raise exception 'Sem permissão'; end if;
+  select * into cd from cards where id = p_card and active and price is not null;
+  if not found then raise exception 'Esta carta não está à venda'; end if;
+  cost := cd.price * p_spins;
+  if ch.coins < cost then raise exception 'Moedas insuficientes'; end if;
+  perform set_config('app.bypass', '1', true);
+  update characters set coins = coins - cost where id = p_char;
+  insert into card_draws (character_id, card_id, spins) values (p_char, p_card, p_spins) returning id into did;
+  res := draw_card(did);
+  return res || jsonb_build_object('paid', cost, 'coins', (select coins from characters where id = p_char));
+end $$;
+grant execute on function bet_card(uuid, uuid, integer) to authenticated;
+
+-- ============ CARTAS DE EXEMPLO (edite ou apague no painel do mestre) ============
+do $$
+declare c1 uuid; c2 uuid;
+begin
+  if not exists (select 1 from cards) then
+    insert into cards (name, description, position) values ('O Louco', 'A sorte decide. Pode abençoar ou cobrar caro.', 1) returning id into c1;
+    insert into card_rewards (card_id, kind, rarity, weight, name, description, payload) values
+      (c1, 'nada', 'comum', 55, 'Nada acontece', '', '{}'),
+      (c1, 'buff', 'incomum', 20, 'Bênção do Louco', 'Sorte extra até o fim da sessão.', '{"type":"buff","icon":"buff/sorte","duration":"1 sessão","mods":[{"target":"stamina","kind":"pct","value":10}]}'),
+      (c1, 'buff', 'incomum', 12, 'Maré de Azar', 'Falhas críticas mais prováveis.', '{"type":"debuff","icon":"debuff/fraqueza","mods":[{"target":"vida","kind":"pct","value":-10}]}'),
+      (c1, 'habilidade', 'epico', 4, 'Estilo do Louco', 'Luta de forma imprevisível.', '{"skill":"estilos","damage":"1d8","range":"Corpo a corpo","rank":"F"}'),
+      (c1, 'evolucao', 'lendario', 1, 'Pergaminho de Evolução', 'Eleva uma skill de rank F para E.', '{"from":"F","to":"E"}');
+
+    insert into cards (name, description, position) values ('A Sacerdotisa', 'Conhecimento arcano em troca de um risco.', 2) returning id into c2;
+    insert into card_rewards (card_id, kind, rarity, weight, name, description, payload) values
+      (c2, 'nada', 'comum', 40, 'Silêncio', '', '{}'),
+      (c2, 'habilidade', 'raro', 20, 'Olho da Sacerdotisa', 'Revela uma verdade escondida.', '{"skill":"magias","cost":"20 Stamina","range":"Visão","rank":"F"}'),
+      (c2, 'habilidade', 'epico', 6, 'Véu Sagrado', 'Reduz dano mental.', '{"skill":"passivas","rank":"F"}'),
+      (c2, 'buff', 'incomum', 15, 'Sussurros', 'Sanidade instável.', '{"type":"debuff","icon":"debuff/paranoia","mods":[{"target":"sanidade","kind":"pct","value":-10}]}'),
+      (c2, 'combo', 'lendario', 1, 'Dádiva da Sacerdotisa', 'Bênção, magia e evolução juntas.', '{"parts":[{"kind":"buff","name":"Graça Divina","payload":{"type":"buff","icon":"buff/buff-saude","mods":[{"target":"vida","kind":"pct","value":15}]}},{"kind":"evolucao","name":"Pergaminho de Evolução","payload":{"from":"E","to":"D"}}]}');
+  end if;
+end $$;
+
+-- ---------- Comandos do mestre (também em migracao-mestre.sql) ----------
+-- máximo real da barra (base + % e pontos dos estados), igual a effectiveBars() no site
+create or replace function bar_cap(p_char uuid, p_key text, p_base int) returns int
+language sql stable security definer set search_path = public as $$
+  select greatest(1, round(
+    greatest(1, coalesce(p_base, 1))::numeric
+      * (1 + coalesce(sum(case when coalesce(m->>'kind', 'pct') <> 'flat' then (m->>'value')::numeric end), 0) / 100)
+      + coalesce(sum(case when m->>'kind' = 'flat' then (m->>'value')::numeric end), 0)
+  )::int)
+  from effects e
+  cross join lateral jsonb_array_elements(case when jsonb_typeof(e.mods) = 'array' then e.mods else '[]'::jsonb end) m
+  where e.character_id = p_char and m->>'target' = p_key and (m->>'value') ~ '^-?[0-9]+(\.[0-9]+)?$'
+$$;
+
+-- Ajusta uma barra. Informe p_delta (somar/subtrair), p_cur (definir atual) e/ou p_max (definir máximo base).
+create or replace function master_bar(p_char uuid, p_key text, p_delta int default null, p_cur int default null, p_max int default null)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  b jsonb; cur int; mx int; cap int;
+begin
+  if not is_master() then raise exception 'Só o mestre pode alterar barras'; end if;
+  if p_key not in ('vida', 'sanidade', 'stamina') then raise exception 'Barra desconhecida: %', p_key; end if;
+  select bars into b from characters where id = p_char for update;
+  if not found then raise exception 'Ficha não encontrada'; end if;
+  b := coalesce(b, '{}'::jsonb);
+  cur := coalesce(nullif(b->p_key->>'cur', '')::numeric::int, 0);
+  mx := coalesce(nullif(b->p_key->>'max', '')::numeric::int, 100);
+  if p_max is not null then mx := greatest(0, p_max); end if;
+  if p_cur is not null then cur := p_cur; end if;
+  if p_delta is not null then cur := cur + p_delta; end if;
+  cap := bar_cap(p_char, p_key, mx);
+  cur := least(greatest(cur, -999999), cap);
+  b := jsonb_set(b, array[p_key], coalesce(b->p_key, '{}'::jsonb) || jsonb_build_object('cur', cur, 'max', mx));
+  update characters set bars = b where id = p_char;
+  return b;
+end $$;
+
+-- Define um substatus (valor base). Só o mestre.
+create or replace function master_attr(p_char uuid, p_key text, p_value int) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  d jsonb;
+begin
+  if not is_master() then raise exception 'Só o mestre pode alterar substatus'; end if;
+  if p_key not in ('forca', 'defesa', 'velocidade', 'inteligencia', 'sabedoria', 'pontaria', 'furtividade', 'concentracao') then
+    raise exception 'Substatus desconhecido: %', p_key;
+  end if;
+  update characters
+     set data = jsonb_set(coalesce(data, '{}'::jsonb), '{attrs}',
+                          coalesce(data->'attrs', '{}'::jsonb) || jsonb_build_object(p_key, coalesce(p_value, 0)))
+   where id = p_char
+  returning data->'attrs' into d;
+  if not found then raise exception 'Ficha não encontrada'; end if;
+  return d;
+end $$;
+
+revoke all on function bar_cap(uuid, text, int) from public, anon;
+revoke all on function master_bar(uuid, text, int, int, int) from public, anon;
+revoke all on function master_attr(uuid, text, int) from public, anon;
+grant execute on function bar_cap(uuid, text, int) to authenticated;
+grant execute on function master_bar(uuid, text, int, int, int) to authenticated;
+grant execute on function master_attr(uuid, text, int) to authenticated;
+
+-- Soma/subtrai pontos de um substatus (atômico: cliques rápidos não se perdem). Só o mestre.
+create or replace function master_attr_add(p_char uuid, p_key text, p_delta int) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  d jsonb;
+begin
+  if not is_master() then raise exception 'Só o mestre pode alterar substatus'; end if;
+  if p_key not in ('forca', 'defesa', 'velocidade', 'inteligencia', 'sabedoria', 'pontaria', 'furtividade', 'concentracao') then
+    raise exception 'Substatus desconhecido: %', p_key;
+  end if;
+  update characters
+     set data = jsonb_set(coalesce(data, '{}'::jsonb), '{attrs}',
+                          coalesce(data->'attrs', '{}'::jsonb) || jsonb_build_object(p_key,
+                            coalesce(nullif(data->'attrs'->>p_key, '')::numeric::int, 0) + coalesce(p_delta, 0)))
+   where id = p_char
+  returning data->'attrs' into d;
+  if not found then raise exception 'Ficha não encontrada'; end if;
+  return d;
+end $$;
+revoke all on function master_attr_add(uuid, text, int) from public, anon;
+grant execute on function master_attr_add(uuid, text, int) to authenticated;
+
+-- ---------- Mapa: marcadores (também em migracao-mapa.sql) ----------
+create table if not exists map_markers (
+  id uuid primary key default gen_random_uuid(),
+  world text not null,
+  x numeric not null check (x >= 0 and x <= 100),
+  y numeric not null check (y >= 0 and y <= 100),
+  kind text not null default 'nota',
+  label text not null default '',
+  note text not null default '',
+  character_id uuid references characters(id) on delete cascade,
+  photo_url text,
+  visible boolean not null default true,   -- false = só o mestre vê
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists map_markers_world on map_markers(world);
+-- um ícone por personagem. Precisa ser uma restrição única comum (índice parcial não serve para o "upsert" do Supabase).
+-- Vários marcadores sem personagem continuam permitidos (no Postgres, valores nulos não se repetem entre si).
+drop index if exists map_markers_one_per_char;
+do $$ begin
+  alter table map_markers add constraint map_markers_character_key unique (character_id);
+exception when duplicate_table or duplicate_object then null; end $$;
+
+alter table map_markers enable row level security;
+drop policy if exists map_markers_read on map_markers;
+create policy map_markers_read on map_markers for select to authenticated using (visible or is_master());
+drop policy if exists map_markers_master on map_markers;
+create policy map_markers_master on map_markers for all to authenticated using (is_master()) with check (is_master());
+grant select, insert, update, delete on map_markers to authenticated;
+
+do $$ begin
+  alter publication supabase_realtime add table map_markers;
+exception when duplicate_object then null; when undefined_object then null; end $$;
+
+-- ---------- Atlas: campanha e segredos (também em migracao-campanha.sql) ----------
+create table if not exists atlas_campaign (
+  id int primary key default 1 check (id = 1),
+  day int not null default 1 check (day between 1 and 99999),
+  time text not null default '08:00' check (time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'),
+  sky text not null default 'Limpo',
+  fog boolean not null default false,          -- neblina de guerra ligada
+  seen text[] not null default '{}',           -- estações descobertas (ids do atlas)
+  guests jsonb not null default '["Guy Crimson","Milim Nava","Ramiris","Dagruel","Dino","Leon Cromwell","Rimuru Tempest","Luminous Valentine","","","",""]',
+  updated_at timestamptz not null default now()
+);
+insert into atlas_campaign (id) values (1) on conflict (id) do nothing;
+alter table atlas_campaign enable row level security;
+drop policy if exists atlas_campaign_read on atlas_campaign;
+create policy atlas_campaign_read on atlas_campaign for select to authenticated using (true);
+drop policy if exists atlas_campaign_master on atlas_campaign;
+create policy atlas_campaign_master on atlas_campaign for update to authenticated using (is_master()) with check (is_master());
+grant select, update on atlas_campaign to authenticated;
+
+-- segredos: só o mestre lê e escreve (o conteúdo vem do arquivo segredos-mestre.sql, que fica fora do GitHub)
+create table if not exists atlas_secrets (
+  node_id text primary key,
+  title text not null default '',
+  body text not null default ''
+);
+alter table atlas_secrets enable row level security;
+drop policy if exists atlas_secrets_master on atlas_secrets;
+create policy atlas_secrets_master on atlas_secrets for all to authenticated using (is_master()) with check (is_master());
+grant select, insert, update, delete on atlas_secrets to authenticated;
+
+do $$ begin
+  alter publication supabase_realtime add table atlas_campaign;
+exception when duplicate_object then null; when undefined_object then null; end $$;

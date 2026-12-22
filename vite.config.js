@@ -1,0 +1,39 @@
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import { VitePWA } from 'vite-plugin-pwa'
+
+export default defineConfig({
+  plugins: [
+    react(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['bg.jpg'],
+      manifest: {
+        name: 'RPG Multiversal',
+        short_name: 'Multiversal',
+        description: 'Fichas de RPG medieval com painel do mestre',
+        theme_color: '#130d14',
+        background_color: '#130d14',
+        display: 'standalone',
+        start_url: '/',
+        icons: [
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+        ]
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,png,jpg,svg,webp}'],
+        globIgnores: ['atlas/**'], // 4,7 MB de mapas: só baixam quando alguém abre o Mapa
+        runtimeCaching: [
+          // dados do mapa: sempre pega a versão nova quando há internet (sem internet, usa a guardada)
+          { urlPattern: ({ url }) => url.pathname === '/atlas/atlas.json', handler: 'NetworkFirst', options: { cacheName: 'atlas-data', networkTimeoutSeconds: 5 } },
+          // imagens: guardadas; o "?v=" no endereço muda quando um mapa é trocado
+          { urlPattern: ({ url }) => url.pathname.startsWith('/atlas/') && url.pathname !== '/atlas/atlas.json', handler: 'CacheFirst', options: { cacheName: 'atlas-img', expiration: { maxEntries: 40 } } }
+        ],
+        navigateFallback: 'index.html',
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024
+      }
+    })
+  ]
+})

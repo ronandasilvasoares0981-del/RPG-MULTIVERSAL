@@ -51,3 +51,15 @@ npm run dev
 - `src/Sheet.jsx` e `src/tabs/*` — a ficha
 - `src/MasterPanel.jsx`, `src/Party.jsx`, `src/ReadOnly.jsx`
 - `public/bg.jpg` — imagem de fundo
+
+
+## Novidades (portadas do RPG de espaço)
+
+- **Menu lateral (☰)** na ficha: Visão geral, Ficha, Sistema, Skills, Itens, Dados, Cartão + exportar/importar JSON, link de leitura, instalar app e voltar.
+- **Visão geral** com 2 fotos (com ajuste/zoom), contadores, barras, atributos que rolam 1d20 e efeitos ativos.
+- **Rank nas skills (F → S) e evolução:** skill nova do player sempre nasce rank F; o mestre entrega *itens de evolução* (aba Itens) e o player os gasta em skills do mesmo rank (botão Evoluir).
+- **Dados com atributos:** `1d20+Força+2`, `2d20kh1`, atalhos salvos, histórico por ficha e feed ao vivo no painel do mestre.
+- **Cartas completas:** raridades (Comum → Divino), recompensas (item, estado, skill, evolução, combinação), garantia (pity), 1–10 giros (10 giros garantem Épico+), tabela de chances, grimório e histórico. O mestre libera cada sorteio (e quantos giros) na ficha do player.
+- **Combate** no painel do mestre: iniciativa, turnos, rodadas e barras.
+
+Depois de atualizar os arquivos: rode o `sql/schema.sql` inteiro de novo no Supabase (é seguro repetir; ele migra as cartas antigas) e faça o deploy na Vercel.
