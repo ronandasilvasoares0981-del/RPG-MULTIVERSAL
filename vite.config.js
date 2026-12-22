@@ -6,7 +6,9 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // 'prompt': a versão nova espera o usuário tocar em "Atualizar" (não recarrega no meio de uma edição)
+      registerType: 'prompt',
+      injectRegister: false,
       includeAssets: ['bg.jpg'],
       manifest: {
         name: 'RPG Multiversal',

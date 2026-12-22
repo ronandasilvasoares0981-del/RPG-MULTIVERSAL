@@ -1012,7 +1012,7 @@ begin
     insert into cards (name, description, position) values ('A Sacerdotisa', 'Conhecimento arcano em troca de um risco.', 2) returning id into c2;
     insert into card_rewards (card_id, kind, rarity, weight, name, description, payload) values
       (c2, 'nada', 'comum', 40, 'Silêncio', '', '{}'),
-      (c2, 'habilidade', 'raro', 20, 'Olho da Sacerdotisa', 'Revela uma verdade escondida.', '{"skill":"magias","cost":"20 Stamina","range":"Visão","rank":"F"}'),
+      (c2, 'habilidade', 'raro', 20, 'Olho da Sacerdotisa', 'Revela uma verdade escondida.', '{"skill":"magias","cost":"20 Magicula","range":"Visão","rank":"F"}'),
       (c2, 'habilidade', 'epico', 6, 'Véu Sagrado', 'Reduz dano mental.', '{"skill":"passivas","rank":"F"}'),
       (c2, 'buff', 'incomum', 15, 'Sussurros', 'Sanidade instável.', '{"type":"debuff","icon":"debuff/paranoia","mods":[{"target":"sanidade","kind":"pct","value":-10}]}'),
       (c2, 'combo', 'lendario', 1, 'Dádiva da Sacerdotisa', 'Bênção, magia e evolução juntas.', '{"parts":[{"kind":"buff","name":"Graça Divina","payload":{"type":"buff","icon":"buff/buff-saude","mods":[{"target":"vida","kind":"pct","value":15}]}},{"kind":"evolucao","name":"Pergaminho de Evolução","payload":{"from":"E","to":"D"}}]}');
@@ -1174,8 +1174,10 @@ do $$ begin
 exception when duplicate_object then null; when undefined_object then null; end $$;
 
 -- ---------- Party: status dos NPCs (também em migracao-party.sql) ----------
+-- a função ganhou a coluna "totals": apaga a versão anterior antes de recriar
+drop function if exists party_npc_status(uuid);
 create or replace function party_npc_status(p_party uuid)
-returns table (character_id uuid, name text, npc_type text, photo_url text, bars jsonb, attrs jsonb, effects jsonb)
+returns table (character_id uuid, name text, npc_type text, photo_url text, bars jsonb, attrs jsonb, totals jsonb, effects jsonb)
 language sql stable security definer set search_path = public as $$
   select c.id,
          coalesce(nullif(c.data->>'name', ''), 'Sem nome'),
@@ -1183,6 +1185,7 @@ language sql stable security definer set search_path = public as $$
          c.photo_url,
          coalesce(c.bars, '{}'::jsonb),
          coalesce(c.data->'attrs', '{}'::jsonb),
+         coalesce(c.data->'totals', '{}'::jsonb),
          coalesce((select jsonb_agg(jsonb_build_object('kind', e.kind, 'name', e.name, 'icon', e.icon, 'mods', e.mods) order by e.created_at)
                    from effects e where e.character_id = c.id), '[]'::jsonb)
   from party_members pm
