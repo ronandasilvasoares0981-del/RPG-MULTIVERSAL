@@ -2,8 +2,10 @@
 -- Party: membros veem SÓ o status (barras) e os substatus dos NPCs da party.
 -- Nada mais da ficha do NPC é enviado. Pode rodar mais de uma vez.
 -- ============================================================
+-- a função ganhou a coluna "totals": apaga a versão anterior antes de recriar
+drop function if exists party_npc_status(uuid);
 create or replace function party_npc_status(p_party uuid)
-returns table (character_id uuid, name text, npc_type text, photo_url text, bars jsonb, attrs jsonb, effects jsonb)
+returns table (character_id uuid, name text, npc_type text, photo_url text, bars jsonb, attrs jsonb, totals jsonb, effects jsonb)
 language sql stable security definer set search_path = public as $$
   select c.id,
          coalesce(nullif(c.data->>'name', ''), 'Sem nome'),
@@ -11,6 +13,7 @@ language sql stable security definer set search_path = public as $$
          c.photo_url,
          coalesce(c.bars, '{}'::jsonb),
          coalesce(c.data->'attrs', '{}'::jsonb),
+         coalesce(c.data->'totals', '{}'::jsonb),
          coalesce((select jsonb_agg(jsonb_build_object('kind', e.kind, 'name', e.name, 'icon', e.icon, 'mods', e.mods) order by e.created_at)
                    from effects e where e.character_id = c.id), '[]'::jsonb)
   from party_members pm

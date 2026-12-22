@@ -773,3 +773,5 @@ input[type="checkbox"], input[type="radio"] { width: 16px !important; min-width:
 .npc-bars { display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .npc-status .cstats { margin-top: 0; padding-top: 0; border-top: 0; }
 @media (max-width: 700px) { .npc-bars { grid-template-columns: 1fr; } }
+.cgroup-total { margin-left: auto; font-size: 0.8rem; color: var(--muted); }
+.cgroup-total b { color: var(--gold); font-size: 1rem; margin-left: 2px; }

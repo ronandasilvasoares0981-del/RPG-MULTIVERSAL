@@ -32,7 +32,7 @@ function NpcStatus({ partyId, characterId }) {
       <div className="grid three npc-bars">
         {BARS.map((b) => <BarMeter key={b.key} def={b} bar={eb[b.key]} compact veil effects={fx} />)}
       </div>
-      <StatsBlock c={{ data: { attrs: row.attrs || {} }, master_data: {} }} effects={fx} />
+      <StatsBlock c={{ data: { attrs: row.attrs || {}, totals: row.totals || {} }, master_data: {} }} effects={fx} />
       <div className="row" style={{ justifyContent: 'flex-end' }}><button type="button" className="btn small" onClick={load}>Atualizar</button></div>
     </div>
   )

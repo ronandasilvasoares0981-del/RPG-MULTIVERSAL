@@ -93,7 +93,7 @@ export default function SistemaTab({ ctx }) {
 
       {master && (
         <Section title="Bônus de substatus">
-          <p className="muted small">O player não vê os valores dos substatus, só o bônus (+) que você der aqui. Remova o estado em “Estado atual” para tirar o bônus.</p>
+          <p className="muted small">O player vê os valores dos substatus e o bônus (+) que você der aqui, mas não altera. Remova o estado em “Estado atual” para tirar o bônus.</p>
           <form className="add-form" onSubmit={addBonus}>
             <div className="grid two">
               <label className="field"><span>Substatus</span>

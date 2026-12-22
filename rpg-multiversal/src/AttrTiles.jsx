@@ -5,11 +5,11 @@ import { NumInput } from './ui'
 
 /**
  * Substatus por grupo (Físico, Mental, Foco).
- * Mestre: vê o valor base e o bônus. Player: não vê o valor base, só o bônus (+N) que o mestre deu.
+ * Todos veem o valor e o bônus (+N) de buff. Só o mestre altera os valores (o banco recusa mudanças do player).
  * Tocar em um substatus rola 1d20 + valor (a conta usa o valor real, mesmo oculto).
  */
 export default function AttrTiles({ ctx }) {
-  const { char, setCol, effects, master, canEdit, doRoll } = ctx
+  const { char, setCol, effects, canEdit, doRoll } = ctx
   const attrs = char.data?.attrs || {}
   const totals = char.data?.totals || {}
   const setTotal = (k, v) => setCol('data', (cur) => ({ ...cur, totals: { ...(cur.totals || {}), [k]: v } }))
@@ -32,7 +32,7 @@ export default function AttrTiles({ ctx }) {
             return (
               <button type="button" key={k} className="attr-row" disabled={!canEdit} onClick={() => doRoll(attrExpr(k), l)} title={`Rolar 1d20 + ${l}`}>
                 <span>{l}</span>
-                {master && <strong>{attrs[k] ?? 0}</strong>}
+                <strong>{attrs[k] ?? 0}</strong>
                 {b !== 0 && <em className={b > 0 ? 'buff' : 'debuff'} title="Bônus de estado">{b > 0 ? '+' : '−'}{Math.abs(b)}</em>}
                 <i aria-hidden="true">🎲</i>
               </button>

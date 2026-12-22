@@ -259,11 +259,11 @@ export default function Sheet({ id, profile, online }) {
     const c = charRef.current
     if (!c) return { error: 'Ficha não carregada' }
     try {
-      // a conta usa o valor real do substatus + bônus de estados; o player não vê o valor base no texto
+      // a conta usa o valor do substatus + bônus de estados (o player também vê a conta completa)
       const res = roll(expr, effectiveAttrs(c.data?.attrs, effects))
       const text = formatRoll(res)
       const textPublic = formatRoll(res, true)
-      setLast({ ...res, text: master ? text : textPublic, label })
+      setLast({ ...res, text, label })
       if (online) {
         supabase.from('rolls').insert({
           character_id: id, user_id: profile.id, label, expr: res.expression, total: res.total,
