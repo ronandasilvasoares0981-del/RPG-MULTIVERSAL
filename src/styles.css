@@ -766,3 +766,10 @@ p.secret { border-left: 3px solid #c36bff; padding-left: 8px; }
 .panel label.combat-toggle input { width: auto; flex: none; margin: 0; }
 /* caixas de marcar e opções: sempre do tamanho delas, coladas ao texto (antes herdavam a largura mínima dos campos) */
 input[type="checkbox"], input[type="radio"] { width: 16px !important; min-width: 0 !important; height: 16px; flex: none; margin: 0; accent-color: var(--gold); }
+
+/* party: status dos NPCs */
+.party-member { display: grid; gap: 6px; }
+.npc-status { padding: 10px 12px; margin: 0 0 6px; border: 1px dashed var(--line); border-radius: 12px; background: rgba(0, 0, 0, 0.18); display: grid; gap: 8px; }
+.npc-bars { display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.npc-status .cstats { margin-top: 0; padding-top: 0; border-top: 0; }
+@media (max-width: 700px) { .npc-bars { grid-template-columns: 1fr; } }
