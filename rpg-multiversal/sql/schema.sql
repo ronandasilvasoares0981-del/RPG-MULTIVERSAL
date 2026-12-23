@@ -1174,22 +1174,41 @@ do $$ begin
 exception when duplicate_object then null; when undefined_object then null; end $$;
 
 -- ---------- Party: status dos NPCs (também em migracao-party.sql) ----------
--- a função ganhou a coluna "totals": apaga a versão anterior antes de recriar
+-- cada player pode esconder o próprio status da party (o mestre continua vendo)
+alter table party_members add column if not exists hide_status boolean not null default false;
+
+create or replace function party_set_hide(p_member uuid, p_hide boolean) returns void
+language plpgsql security definer set search_path = public as $$
+declare m party_members; ch characters;
+begin
+  select * into m from party_members where id = p_member;
+  if not found then raise exception 'Membro não encontrado'; end if;
+  select * into ch from characters where id = m.character_id;
+  if not (is_master() or (not ch.is_npc and ch.owner_id = auth.uid())) then raise exception 'Só o dono do personagem pode esconder o status'; end if;
+  update party_members set hide_status = coalesce(p_hide, false) where id = p_member;
+end $$;
+revoke all on function party_set_hide(uuid, boolean) from public, anon;
+grant execute on function party_set_hide(uuid, boolean) to authenticated;
+
+-- a função ganhou colunas novas: apaga a versão anterior antes de recriar
 drop function if exists party_npc_status(uuid);
 create or replace function party_npc_status(p_party uuid)
-returns table (character_id uuid, name text, npc_type text, photo_url text, bars jsonb, attrs jsonb, totals jsonb, effects jsonb)
+returns table (character_id uuid, name text, npc_type text, photo_url text, hidden boolean, bars jsonb, attrs jsonb, totals jsonb, effects jsonb)
 language sql stable security definer set search_path = public as $$
   select c.id,
          coalesce(nullif(c.data->>'name', ''), 'Sem nome'),
          coalesce(c.master_data->>'npc_type', 'npc'),
          c.photo_url,
-         coalesce(c.bars, '{}'::jsonb),
-         coalesce(c.data->'attrs', '{}'::jsonb),
-         coalesce(c.data->'totals', '{}'::jsonb),
-         coalesce((select jsonb_agg(jsonb_build_object('kind', e.kind, 'name', e.name, 'icon', e.icon, 'mods', e.mods) order by e.created_at)
-                   from effects e where e.character_id = c.id), '[]'::jsonb)
+         pm.hide_status,
+         case when v.pode then coalesce(c.bars, '{}'::jsonb) end,
+         case when v.pode then coalesce(c.data->'attrs', '{}'::jsonb) end,
+         case when v.pode then coalesce(c.data->'totals', '{}'::jsonb) end,
+         case when v.pode then coalesce((select jsonb_agg(jsonb_build_object('kind', e.kind, 'name', e.name, 'icon', e.icon, 'mods', e.mods) order by e.created_at)
+                   from effects e where e.character_id = c.id), '[]'::jsonb) end
   from party_members pm
   join characters c on c.id = pm.character_id
+  -- escondido: só o mestre e o dono do personagem veem os números
+  cross join lateral (select (not pm.hide_status) or is_master() or c.owner_id = auth.uid() as pode) v
   where pm.party_id = p_party
     and pm.status = 'aceito'  -- players e NPCs aceitos
     and auth.uid() is not null

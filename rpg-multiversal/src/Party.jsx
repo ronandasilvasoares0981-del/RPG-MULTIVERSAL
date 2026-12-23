@@ -25,6 +25,7 @@ function MemberStatus({ partyId, characterId }) {
   if (err) return <p className="notice small">{err}</p>
   if (row === undefined) return <p className="muted small">Carregando…</p>
   if (row === null) return <p className="muted small">Status indisponível.</p>
+  if (row.hidden && !row.bars) return <p className="muted small">🔒 Este personagem escondeu o status da party.</p>
   const fx = row.effects || []
   const eb = effectiveBars(Object.fromEntries(BARS.map((b) => [b.key, { cur: Number(row.bars?.[b.key]?.cur) || 0, max: Number(row.bars?.[b.key]?.max) || 100 }])), fx)
   return (
@@ -136,10 +137,17 @@ export default function Party({ profile, online }) {
                 <div className="grow">
                   <b>{m.character_name}</b>{m.is_npc && <span className="badge">NPC</span>}
                   <span className={'badge ' + (m.status === 'aceito' ? 'ok' : 'warn')}>{m.status === 'aceito' ? 'na party' : 'pendente'}</span>
+                  {m.hide_status && <span className="badge">🔒 status escondido</span>}
                 </div>
                 {m.status === 'aceito' && (
                   <button className={'btn small' + (open[m.id] ? ' primary' : '')} aria-expanded={!!open[m.id]} onClick={() => setOpen({ ...open, [m.id]: !open[m.id] })}>
                     {open[m.id] ? 'Fechar status' : 'Status'}
+                  </button>
+                )}
+                {!m.is_npc && m.status === 'aceito' && (mine.includes(m.character_id) || isMaster) && (
+                  <button className="btn small" title="Os outros membros não veem as barras nem os substatus. O mestre sempre vê."
+                    onClick={() => run(supabase.rpc('party_set_hide', { p_member: m.id, p_hide: !m.hide_status }))}>
+                    {(mine.includes(m.character_id) ? (m.hide_status ? 'Mostrar meu status' : 'Esconder meu status') : (m.hide_status ? 'Mostrar status' : 'Esconder status'))}
                   </button>
                 )}
                 {(canManage || mine.includes(m.character_id)) && (
