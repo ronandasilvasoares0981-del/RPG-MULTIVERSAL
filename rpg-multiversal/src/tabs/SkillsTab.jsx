@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../supabase'
-import { RANKS, uid } from '../lib'
+import { RANKS, rankClass, uid } from '../lib'
 import { Empty, Modal, Section } from '../ui'
 
 // as três categorias da tela "Escolha seu caminho" (a ordem é a das cartas)
@@ -13,7 +13,7 @@ const PATH_NAME = { magias: 'Magias', estilos: 'Estilos de luta', passivas: 'Pas
 
 const blank = { name: '', description: '', cost: '', damage: '', range: '', rank: 'F' }
 
-export const RankBadge = ({ rank }) => <span className={`rank rank-${(rank || 'F').toLowerCase()}`} title={`Rank ${rank || 'F'}`}>{rank || 'F'}</span>
+export const RankBadge = ({ rank }) => <span className={rankClass(rank || 'F')} title={`Rank ${rank || 'F'}`}>{rank || 'F'}</span>
 
 function SkillForm({ kind, value, onChange, master }) {
   const set = (k, v) => onChange({ ...value, [k]: v })
@@ -27,7 +27,7 @@ function SkillForm({ kind, value, onChange, master }) {
         {kind === 'magias' && <input placeholder="Alcance" value={value.range} onChange={(e) => set('range', e.target.value)} />}
         {master && (
           <label className="inline">Rank
-            <select value={value.rank || 'F'} onChange={(e) => set('rank', e.target.value)} style={{ width: 70 }}>
+            <select value={value.rank || 'F'} onChange={(e) => set('rank', e.target.value)} style={{ width: 112 }}>
               {RANKS.map((r) => <option key={r}>{r}</option>)}
             </select>
           </label>

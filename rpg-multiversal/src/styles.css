@@ -308,6 +308,11 @@ label.check { display: flex; gap: 8px; align-items: center; padding: 6px 0; }
 .rank-f { color: #b8c0cc; } .rank-e { color: #4fe39a; border-color: #4fe39a; } .rank-d { color: #4db2ff; border-color: #4db2ff; }
 .rank-c { color: #c36bff; border-color: #c36bff; } .rank-b { color: #ffc93d; border-color: #ffc93d; }
 .rank-a { color: #ff7a5a; border-color: #ff7a5a; } .rank-s { color: #fff2b0; border-color: #fff2b0; box-shadow: 0 0 12px rgba(255, 242, 176, 0.5); }
+/* ranks acima de S */
+.rank-long { min-width: 0; padding: 0 9px; font-size: 0.72rem; letter-spacing: 0.04em; text-transform: uppercase; }
+.rank-def { color: #ff4d6d; border-color: #ff4d6d; box-shadow: 0 0 12px rgba(255, 77, 109, 0.55); }
+.rank-uni { color: #c9a7ff; border-color: #c9a7ff; background: linear-gradient(135deg, rgba(120, 60, 220, 0.35), rgba(30, 10, 60, 0.4)); box-shadow: 0 0 14px rgba(170, 120, 255, 0.6); }
+.rank-div { color: #fff6d0; border-color: #ffe27a; background: linear-gradient(135deg, rgba(255, 214, 90, 0.35), rgba(255, 255, 255, 0.08)); box-shadow: 0 0 16px rgba(255, 226, 122, 0.8), inset 0 0 8px rgba(255, 255, 255, 0.25); text-shadow: 0 0 6px rgba(255, 240, 180, 0.9); }
 
 /* cartas */
 .seg { gap: 6px; }

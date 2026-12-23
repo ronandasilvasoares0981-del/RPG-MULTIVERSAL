@@ -86,7 +86,12 @@ export const barImg = (key, percent) => `/Bar/${BAR_IMG[key]}/${Math.min(8, Math
 export const ATTRS = ATTR_GROUPS.flatMap((g) => g.fields.map(([key, label]) => ({ key, label, group: g.icon })))
 
 // ---------- ranks das skills ----------
-export const RANKS = ['F', 'E', 'D', 'C', 'B', 'A', 'S']
+export const RANKS = ['F', 'E', 'D', 'C', 'B', 'A', 'S', 'Definitivo', 'Único', 'Divino']
+// classe CSS de cada rank (os nomes longos viram selos largos)
+export const rankClass = (r) => {
+  const k = { Definitivo: 'def', 'Único': 'uni', Divino: 'div' }[r] || String(r || 'F').toLowerCase()
+  return `rank rank-${k}${k.length > 1 ? ' rank-long' : ''}`
+}
 export const rankIdx = (r) => Math.max(0, RANKS.indexOf(r))
 
 export const fmtDate = (iso) => {

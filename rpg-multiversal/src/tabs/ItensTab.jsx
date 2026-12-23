@@ -75,9 +75,9 @@ export default function ItensTab({ ctx }) {
             <h4>Novo item de evolução</h4>
             <input placeholder="Nome" value={eform.name} onChange={(e) => setEform({ ...eform, name: e.target.value })} />
             <div className="row wrap">
-              <label className="inline">De <select value={eform.from} onChange={(e) => setEform({ ...eform, from: e.target.value })} style={{ width: 70 }}>{RANKS.map((r) => <option key={r}>{r}</option>)}</select></label>
-              <label className="inline">Para <select value={eform.to} onChange={(e) => setEform({ ...eform, to: e.target.value })} style={{ width: 70 }}>{RANKS.map((r) => <option key={r}>{r}</option>)}</select></label>
-              <label className="inline">Qtd <input type="number" min="1" style={{ width: 70 }} value={eform.qty} onChange={(e) => setEform({ ...eform, qty: Math.max(1, Number(e.target.value) || 1) })} /></label>
+              <label className="inline">De <select value={eform.from} onChange={(e) => setEform({ ...eform, from: e.target.value })} style={{ width: 112 }}>{RANKS.map((r) => <option key={r}>{r}</option>)}</select></label>
+              <label className="inline">Para <select value={eform.to} onChange={(e) => setEform({ ...eform, to: e.target.value })} style={{ width: 112 }}>{RANKS.map((r) => <option key={r}>{r}</option>)}</select></label>
+              <label className="inline">Qtd <input type="number" min="1" style={{ width: 112 }} value={eform.qty} onChange={(e) => setEform({ ...eform, qty: Math.max(1, Number(e.target.value) || 1) })} /></label>
             </div>
             <button className="btn primary" onClick={() => { if (!eform.name.trim()) return; writeEvos([...evolutions, { id: uid(), ...eform, name: eform.name.trim(), description: '' }]) }}>Adicionar</button>
           </div>

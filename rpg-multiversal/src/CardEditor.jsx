@@ -7,7 +7,7 @@ import { CoinInput, coinsText } from './CoinBar'
 import { PART_KINDS, REWARD_KINDS, RARITIES, SKILL_KINDS, cleanPayload, defaultWeight, rarityInfo, rewardSummary, roman } from './tarot'
 
 const rankSel = (v, on) => (
-  <select value={v} onChange={(e) => on(e.target.value)} style={{ width: 70 }}>{RANKS.map((r) => <option key={r}>{r}</option>)}</select>
+  <select value={v} onChange={(e) => on(e.target.value)} style={{ width: 112 }}>{RANKS.map((r) => <option key={r}>{r}</option>)}</select>
 )
 
 export function PayloadFields({ kind, payload, onChange }) {
