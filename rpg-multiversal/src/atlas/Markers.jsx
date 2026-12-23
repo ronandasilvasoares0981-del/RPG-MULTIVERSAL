@@ -28,6 +28,8 @@ export function useMarkers(world) {
     load()
     const ch = supabase.channel('markers-' + world)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'map_markers' }, () => load())
+      // entrar/sair de uma party muda quem aparece no mapa
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'party_members' }, () => load())
       .subscribe((s) => { if (s === 'SUBSCRIBED') load() })
     const wake = () => { if (document.visibilityState === 'visible') load() }
     document.addEventListener('visibilitychange', wake)

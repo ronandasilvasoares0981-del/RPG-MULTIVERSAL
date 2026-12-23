@@ -386,6 +386,8 @@ export default function AtlasPage({ world: worldParam, node: nodeParam, master =
 
         <aside className="atlas-side">
           {mk.err && <p className="notice">{mk.err}</p>}
+          {!master && layers.marks && <p className="muted small mk-party-hint">👥 No mapa você só vê os players da sua party. Forme um grupo para ver seus aliados.</p>}
+          {master && tool?.kind === 'player' && <p className="muted small mk-party-hint">Cada player só vê o próprio ícone e o de quem está na mesma party.</p>}
           {selMarker && (
             <MarkerInfo m={selMarker} master={master} moving={moving}
               onChange={(patch) => saveMk(selMarker.id, patch)} onDelete={() => delMk(selMarker)}
