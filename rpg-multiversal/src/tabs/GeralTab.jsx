@@ -45,7 +45,7 @@ export default function GeralTab({ ctx }) {
         </div>
         <div className="hero-info">
           <span className="badge">Nv {m.level ?? 1} · Classe {m.class_level ?? 1}</span>{' '}
-          {subclassesOf(d, m).map((s) => <span key={s.id} className="badge">{s.name || 'Subclasse'} · Nv {s.level ?? 0}</span>)}{' '}
+          {subclassesOf(d, m).map((s) => <span key={s.id} className="badge">{s.name || 'Subclasse'} · Nv {s.level ?? 0}{s.rank ? ` · ${s.rank}` : ''}</span>)}{' '}
           <CoinBadge coins={char.coins} />
           {m.guild_rank && <span className={`guild-badge g-${m.guild_rank.toLowerCase()}`} title={m.guild || 'Rank de guilda'}>Guilda · Rank {m.guild_rank}</span>}
           <h2>{d.name || 'Sem nome'}</h2>

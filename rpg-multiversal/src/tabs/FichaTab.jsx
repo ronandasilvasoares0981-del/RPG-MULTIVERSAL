@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../supabase'
-import { ATTR_GROUPS, GUILD_RANKS, resizeImage, subclassesOf, uid } from '../lib'
+import { ATTR_GROUPS, GUILD_RANKS, RANKS, rankClass, resizeImage, subclassesOf, uid } from '../lib'
 import { Field, Num, Section } from '../ui'
 import AttrTiles from '../AttrTiles'
 import XpBar from '../XpBar'
@@ -26,6 +26,12 @@ function Subclasses({ d, m, master, setCol }) {
             ? <input value={s.name} onChange={(e) => upd(s.id, { name: e.target.value })} placeholder={`Subclasse ${i + 1} (ex.: Cavaleiro Rúnico)`} aria-label={`Nome da subclasse ${i + 1}`} />
             : <b>{s.name || `Subclasse ${i + 1}`}</b>}
           <Num label="Level" value={s.level} onChange={(v) => upd(s.id, { level: Math.max(0, v) })} locked={!master} />
+          {master
+            ? <label className="subclass-rank"><span>Rank</span>
+                <select value={s.rank || ''} onChange={(e) => upd(s.id, { rank: e.target.value || undefined })} aria-label={`Rank da subclasse ${s.name}`}>
+                  <option value="">—</option>{RANKS.map((r) => <option key={r}>{r}</option>)}
+                </select></label>
+            : s.rank ? <span className={rankClass(s.rank)} title={`Rank ${s.rank}`}>{s.rank}</span> : <span />}
           {master && <button type="button" className="btn small danger" onClick={() => { if (confirm(`Remover a subclasse "${s.name || i + 1}"?`)) save(list.filter((x) => x.id !== s.id)) }} aria-label={`Remover subclasse ${s.name}`}>✕</button>}
         </div>
       ))}

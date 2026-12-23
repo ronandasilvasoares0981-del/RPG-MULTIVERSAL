@@ -23,7 +23,7 @@ export default function StatsBlock({ c, effects, hideTop = false }) {
               <div className="cgroup-head">
                 <img className="attr-ico" src={`/attrs/${g.icon}.webp`} alt="" width="18" height="18" />
                 <b>{g.title}</b>
-                <span className="cgroup-total" title="Total do grupo (o mesmo campo “Total” da ficha)">Total <b>{Number(totals[g.icon]) || 0}</b></span>
+                <span className="cgroup-total" title="Total do grupo (o mesmo campo “Total” da ficha)">Total <b>{(Number(totals[g.icon]) || 0).toLocaleString('pt-BR')}</b></span>
               </div>
               {g.fields.map(([k, l]) => {
                 const base = Number(attrs[k]) || 0
@@ -31,8 +31,8 @@ export default function StatsBlock({ c, effects, hideTop = false }) {
                 return (
                   <div key={k} className="cattr">
                     <span>{l}</span>
-                    <strong>{base + b}</strong>
-                    {b ? <small className={b > 0 ? 'up' : 'down'}>{base}{b > 0 ? ' +' : ' '}{b}</small> : null}
+                    <strong>{(base + b).toLocaleString('pt-BR')}</strong>
+                    {b ? <small className={b > 0 ? 'up' : 'down'}>{base.toLocaleString('pt-BR')}{b > 0 ? ' +' : ' '}{b.toLocaleString('pt-BR')}</small> : null}
                   </div>
                 )
               })}

@@ -147,6 +147,51 @@ function Rolagens() {
 }
 
 const bar = (c, k) => ({ cur: Number(c?.bars?.[k]?.cur) || 0, max: Number(c?.bars?.[k]?.max) || 100 })
+const fmtN = (n) => Number(n || 0).toLocaleString('pt-BR')
+const MAX_DELTA = 2000000000 // limite do banco por operação
+/** "1.500.000", "1500000", "1,5 mi", "750k" → número inteiro (ou 0) */
+export function parseAmount(s) {
+  const t = String(s || '').toLowerCase().replace(/\s+/g, '')
+  const m = t.match(/^(\d+(?:[.,]\d+)*)(k|mil|mi|m|b|bi)?$/)
+  if (!m) return 0
+  let num = m[1]
+  const mult = { k: 1e3, mil: 1e3, m: 1e6, mi: 1e6, b: 1e9, bi: 1e9 }[m[2]] || 1
+  if (mult > 1) num = num.replace(',', '.').replace(/\.(?=.*\.)/g, '') // "1,5mi" → 1.5
+  else num = num.replace(/[.,]/g, '') // "1.500.000" → 1500000
+  return Math.min(MAX_DELTA, Math.max(0, Math.round(parseFloat(num) * mult) || 0))
+}
+const costOf = (s) => parseAmount(String(s?.cost || '').match(/[\d.,]+\s*(?:k|mil|mi|m|bi|b)?/i)?.[0] || '')
+
+/** Campo para tirar (dano/gasto) ou somar (cura) um valor qualquer numa barra. */
+function BarAmount({ label, onApply }) {
+  const [v, setV] = useState('')
+  const n = parseAmount(v)
+  const go = (sign) => { if (n > 0) { onApply(sign * n); setV('') } }
+  return (
+    <div className="cbar-amount">
+      <input value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') go(-1) }}
+        inputMode="decimal" placeholder="Valor" aria-label={`Valor para ${label}`} />
+      <button type="button" className="btn small danger" disabled={!n} onClick={() => go(-1)} title={`Tirar ${n ? fmtN(n) : ''} de ${label} (Enter)`}>− Tirar</button>
+      <button type="button" className="btn small" disabled={!n} onClick={() => go(1)} title={`Somar ${n ? fmtN(n) : ''} em ${label}`}>+ Somar</button>
+    </div>
+  )
+}
+
+/** Escolhe uma magia ou estilo da ficha e desconta o custo da Magicula. */
+function UseSkill({ c, onUse }) {
+  const list = ['magias', 'estilos'].flatMap((k) => (c.skills?.[k] || []).map((s) => ({ ...s, kind: k, n: costOf(s) }))).filter((s) => s.n > 0)
+  if (!list.length) return null
+  return (
+    <select className="use-skill" value="" onChange={(e) => { const s = list.find((x) => x.id === e.target.value); if (s) onUse(s) }} aria-label="Usar skill e descontar o custo da Magicula">
+      <option value="">✨ Usar skill (desconta Magicula)…</option>
+      {['magias', 'estilos'].map((k) => (
+        <optgroup key={k} label={k === 'magias' ? 'Magias' : 'Estilos de luta'}>
+          {list.filter((s) => s.kind === k).map((s) => <option key={s.id} value={s.id}>{s.name} — {fmtN(s.n)}{s.rank ? ` · ${s.rank}` : ''}</option>)}
+        </optgroup>
+      ))}
+    </select>
+  )
+}
 
 /* ---------- Combate ---------- */
 function Combate({ profile }) {
@@ -159,7 +204,7 @@ function Combate({ profile }) {
   useEffect(() => { try { localStorage.setItem('rpgm:combat-stats', showStats ? '1' : '0') } catch { /* ignora */ } }, [showStats])
 
   const loadChars = useCallback(() => {
-    supabase.from('characters').select('id,data,bars,is_npc,master_data').then(({ data }) => setAll(data || []))
+    supabase.from('characters').select('id,data,bars,is_npc,master_data,skills').then(({ data }) => setAll(data || []))
   }, [])
   useEffect(() => {
     loadChars()
@@ -168,7 +213,7 @@ function Combate({ profile }) {
       .channel('combat-chars')
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'characters' }, (p) => {
         // o aviso pode vir incompleto: busca a linha de novo
-        supabase.from('characters').select('id,data,bars,is_npc,master_data').eq('id', p.new.id).maybeSingle().then(({ data }) => {
+        supabase.from('characters').select('id,data,bars,is_npc,master_data,skills').eq('id', p.new.id).maybeSingle().then(({ data }) => {
           if (data) setAll((l) => l.map((x) => (x.id === data.id ? data : x)))
         })
       })
@@ -209,6 +254,13 @@ function Combate({ profile }) {
     setAll((l) => l.map((x) => (x.id === c.id ? { ...x, bars: data } : x)))
   }
 
+  const [log, setLog] = useState([]) // últimas ações (só nesta tela)
+  const apply = (c, key, delta, why) => {
+    adjust(c, key, delta)
+    const label = BARS.find((b) => b.key === key)?.label || key
+    setLog((l) => [{ id: uid(), text: `${charName(c)}: ${delta < 0 ? '−' : '+'}${fmtN(Math.abs(delta))} ${label}${why ? ` (${why})` : ''}` }, ...l].slice(0, 6))
+  }
+
   const ids = (st?.entries || []).map((e) => e.character_id).sort().join()
   useEffect(() => {
     if (!ids) { setFx([]); return undefined }
@@ -245,6 +297,12 @@ function Combate({ profile }) {
         </select>
       </div>
       {err && <p className="notice">{err}</p>}
+      {log.length > 0 && (
+        <div className="panel combat-log" aria-live="polite">
+          <small className="muted">Últimas ações</small>
+          {log.map((x) => <div key={x.id} className="small">{x.text}</div>)}
+        </div>
+      )}
       {st.entries.length === 0 && <Empty>Adicione personagens e NPCs ao combate para controlar iniciativa e barras.</Empty>}
       {st.entries.map((e, i) => {
         const c = byId.get(e.character_id)
@@ -266,10 +324,12 @@ function Combate({ profile }) {
                   <div className="cbar-ctl">
                     <button className="btn small" onClick={() => adjust(c, b.key, -5)}>−5</button>
                     <button className="btn small" onClick={() => adjust(c, b.key, -1)}>−1</button>
-                    <strong>{bar(c, b.key).cur}/{effectiveBars({ [b.key]: bar(c, b.key) }, fx.filter((x) => x.character_id === c.id))[b.key]?.max ?? bar(c, b.key).max}</strong>
+                    <strong>{fmtN(bar(c, b.key).cur)}/{fmtN(effectiveBars({ [b.key]: bar(c, b.key) }, fx.filter((x) => x.character_id === c.id))[b.key]?.max ?? bar(c, b.key).max)}</strong>
                     <button className="btn small" onClick={() => adjust(c, b.key, 1)}>+1</button>
                     <button className="btn small" onClick={() => adjust(c, b.key, 5)}>+5</button>
                   </div>
+                  <BarAmount label={b.label} onApply={(d) => apply(c, b.key, d, b.key === 'vida' && d < 0 ? 'dano' : '')} />
+                  {b.key === 'stamina' && <UseSkill c={c} onUse={(s) => apply(c, 'stamina', -s.n, s.name)} />}
                 </div>
               ))}
             </div>

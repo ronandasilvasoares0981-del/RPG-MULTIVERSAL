@@ -376,6 +376,11 @@ label.check { display: flex; gap: 8px; align-items: center; padding: 6px 0; }
 .combat-bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
 .cbar { display: flex; flex-direction: column; gap: 4px; } .cbar > span { font-size: 0.8rem; color: var(--muted); }
 .cbar-ctl { display: flex; align-items: center; gap: 4px; } .cbar-ctl strong { min-width: 64px; text-align: center; }
+.cbar-amount { display: flex; gap: 4px; flex-wrap: wrap; }
+.cbar-amount input { flex: 1 1 90px; min-width: 0; width: auto; padding: 6px 8px; }
+.cbar-amount .btn { white-space: nowrap; }
+.use-skill { width: 100%; font-size: 0.82rem; }
+.combat-log { display: grid; gap: 2px; padding: 8px 12px; }
 .cbar.tone-blood strong { color: var(--hp); } .cbar.tone-madness strong { color: var(--san); } .cbar.tone-res strong { color: var(--sta); }
 
 @media (max-width: 720px) {
@@ -656,9 +661,11 @@ label.check span { flex: 1; }
 .subclasses { display: grid; gap: 8px; margin: 10px 0; padding: 12px; border: 1px dashed var(--line); border-radius: 12px; }
 .field-title { font-size: 0.85rem; color: var(--muted); }
 .field-title em { font-style: normal; }
-.subclass-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 220px) auto; gap: 8px; align-items: end; }
+.subclass-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 200px) auto auto; gap: 8px; align-items: end; }
+.subclass-row .rank { align-self: center; }
+.subclass-rank { display: grid; gap: 4px; font-size: 0.75rem; color: var(--muted); } .subclass-rank select { width: 118px; }
 .subclass-row > b { align-self: center; }
-@media (max-width: 640px) { .subclass-row { grid-template-columns: minmax(0, 1fr) auto; } .subclass-row .field { grid-column: 1 / -1; grid-row: 2; } }
+@media (max-width: 640px) { .subclass-row { grid-template-columns: minmax(0, 1fr) auto auto; } .subclass-row .field { grid-column: 1 / -1; grid-row: 2; } }
 
 /* moedas: Bronze, Prata, Ouro, Platina, Ouro Estelar */
 .coin-badge { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; white-space: normal; }
@@ -783,3 +790,18 @@ input[type="checkbox"], input[type="radio"] { width: 16px !important; min-width:
 
 /* aviso de versão nova do site */
 .update-banner { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 200; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--gold); background: #1b121c; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); max-width: calc(100vw - 24px); }
+
+/* pesquisa e filtro de rank nas skills */
+.skill-filter { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: rgba(0, 0, 0, 0.18); }
+.skill-search { position: relative; }
+.skill-search > span { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); font-size: 0.85rem; opacity: 0.7; pointer-events: none; }
+.skill-search input { width: 100%; padding-left: 34px; }
+.rank-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.rank-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 3px 10px 3px 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel2); color: var(--text); font: inherit; font-size: 0.82rem; cursor: pointer; }
+.rank-chip:first-child { padding-left: 12px; }
+.rank-chip small { color: var(--muted); font-size: 0.72rem; }
+.rank-chip .rank { min-width: 26px; height: 26px; border-radius: 999px; font-size: 0.8rem; }
+.rank-chip .rank.rank-long { font-size: 0.62rem; padding: 0 8px; }
+.rank-chip.on { border-color: var(--gold); background: rgba(217, 164, 65, 0.16); }
+.rank-chip:hover { border-color: var(--gold); }
+.linkish { background: none; border: 0; padding: 0; color: var(--gold); text-decoration: underline; cursor: pointer; font: inherit; }

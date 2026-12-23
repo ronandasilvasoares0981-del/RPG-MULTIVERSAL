@@ -13,6 +13,44 @@ const PATH_NAME = { magias: 'Magias', estilos: 'Estilos de luta', passivas: 'Pas
 
 const blank = { name: '', description: '', cost: '', damage: '', range: '', rank: 'F' }
 
+// busca sem diferenciar acento nem maiúscula
+const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+/** Barra de pesquisa + filtro por rank (vários ranks ao mesmo tempo). */
+function SkillFilter({ items, q, setQ, ranks, setRanks, racial, setRacial, shown }) {
+  const counts = {}
+  for (const s of items) counts[s.rank || 'F'] = (counts[s.rank || 'F'] || 0) + 1
+  const present = RANKS.filter((r) => counts[r])
+  const nRacial = items.filter((s) => s.type === 'racial').length
+  const toggle = (r) => setRanks(ranks.includes(r) ? ranks.filter((x) => x !== r) : [...ranks, r])
+  const active = q || ranks.length || racial
+  return (
+    <div className="skill-filter">
+      <div className="skill-search">
+        <span aria-hidden="true">🔍</span>
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Pesquisar por nome, descrição ou alcance…" aria-label="Pesquisar skills" />
+      </div>
+      <div className="rank-filters" role="group" aria-label="Filtrar por rank">
+        <button type="button" className={'rank-chip' + (!ranks.length ? ' on' : '')} aria-pressed={!ranks.length} onClick={() => setRanks([])}>Todos <small>{items.length}</small></button>
+        {present.map((r) => (
+          <button key={r} type="button" className={'rank-chip' + (ranks.includes(r) ? ' on' : '')} aria-pressed={ranks.includes(r)} onClick={() => toggle(r)}>
+            <span className={rankClass(r)}>{r}</span><small>{counts[r]}</small>
+          </button>
+        ))}
+        {nRacial > 0 && (
+          <button type="button" className={'rank-chip' + (racial ? ' on' : '')} aria-pressed={racial} onClick={() => setRacial(!racial)}>🧬 Raça <small>{nRacial}</small></button>
+        )}
+      </div>
+      {active ? (
+        <p className="muted small">
+          Mostrando {shown} de {items.length}.{' '}
+          <button type="button" className="linkish" onClick={() => { setQ(''); setRanks([]); setRacial(false) }}>Limpar filtros</button>
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
 export const RankBadge = ({ rank }) => <span className={rankClass(rank || 'F')} title={`Rank ${rank || 'F'}`}>{rank || 'F'}</span>
 
 function SkillForm({ kind, value, onChange, master }) {
@@ -45,6 +83,14 @@ function SkillList({ ctx, kind }) {
   const [editing, setEditing] = useState(null)
   const [evoFor, setEvoFor] = useState(null)
   const [err, setErr] = useState('')
+  const [q, setQ] = useState('')
+  const [ranks, setRanks] = useState([])
+  const [racial, setRacial] = useState(false)
+  const words = norm(q).split(/\s+/).filter(Boolean)
+  const visible = items.filter((s) =>
+    (!ranks.length || ranks.includes(s.rank || 'F')) &&
+    (!racial || s.type === 'racial') &&
+    words.every((w) => norm(`${s.name} ${s.description} ${s.range} ${s.rank || 'F'}`).includes(w)))
 
   // player adiciona tudo (nasce no rank F). Estilos de luta: o player também edita e remove os seus.
   // Magias/passivas já colocadas: só o mestre edita/remove. O rank é sempre do mestre (ou de uma evolução).
@@ -70,7 +116,9 @@ function SkillList({ ctx, kind }) {
     <div className="stack">
       {err && <p className="notice">{err}</p>}
       {items.length === 0 && <Empty>Nada aqui ainda.</Empty>}
-      {items.map((s) => {
+      {items.length > 0 && <SkillFilter items={items} q={q} setQ={setQ} ranks={ranks} setRanks={setRanks} racial={racial} setRacial={setRacial} shown={visible.length} />}
+      {items.length > 0 && visible.length === 0 && <Empty>Nenhuma skill encontrada com esses filtros.</Empty>}
+      {visible.map((s) => {
         const usable = evos.filter((e) => (e.from || 'F') === (s.rank || 'F'))
         return (
           <div key={s.id} className="skill">

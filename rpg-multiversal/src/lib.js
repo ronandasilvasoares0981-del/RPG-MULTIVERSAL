@@ -166,7 +166,12 @@ export const subclassesOf = (d, m) => {
   if (d?.subclass || m?.subclass_level) return [{ id: 'antiga', name: d?.subclass || '', level: Number(m?.subclass_level) || 0 }]
   return []
 }
-export const classText = (d, m) => [d?.class, ...subclassesOf(d, m).map((s) => s.name)].filter(Boolean).join(' · ')
+export const classText = (d, m) => {
+  const subs = subclassesOf(d, m).map((s) => s.name).filter(Boolean)
+  // muitas subclasses: mostra as 2 primeiras e "+N" (a lista completa fica na aba Ficha)
+  const shown = subs.length > 3 ? [...subs.slice(0, 2), `+${subs.length - 2}`] : subs
+  return [d?.class, ...shown].filter(Boolean).join(' · ')
+}
 /** XP: master_data.xp (atual) e master_data.xp_next (quanto falta para o próximo level). */
 export const xpInfo = (m) => {
   const xp = Math.max(0, Number(m?.xp) || 0)
