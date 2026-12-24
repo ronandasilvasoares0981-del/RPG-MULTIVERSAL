@@ -13,6 +13,15 @@ export default function ItensTab({ ctx }) {
   const [view, setView] = useState(() => { try { return localStorage.getItem('rpgm:items-view') || 'lista' } catch { return 'lista' } })
   const pickView = (v) => { setView(v); try { localStorage.setItem('rpgm:items-view', v) } catch { /* ignora */ } }
   const [detail, setDetail] = useState(null) // id do item aberto na grade
+  const [editId, setEditId] = useState(null) // item com nome/descrição em edição (só o mestre)
+  // nome e descrição: campos editáveis para o mestre (salvam enquanto digita)
+  const itemText = (it, big) => editId === it.id ? (
+    <div className="item-edit stack tight">
+      <input value={it.name || ''} onChange={(e) => patchItem(it.id, { name: e.target.value })} placeholder="Nome do item" aria-label="Nome do item" />
+      <textarea rows={big ? 6 : 4} value={it.desc || ''} onChange={(e) => patchItem(it.id, { desc: e.target.value })} placeholder="Descrição" aria-label="Descrição do item" />
+      <div className="row"><button type="button" className="btn small primary" onClick={() => setEditId(null)}>Pronto</button><small className="muted">salva automaticamente</small></div>
+    </div>
+  ) : null
   const [cform, setCform] = useState({ name: '', description: '' })
   const evolutions = char.master_data?.evolutions || []
   const [eform, setEform] = useState({ name: 'Pergaminho de Evolução', from: 'F', to: 'E', qty: 1 })
@@ -34,6 +43,7 @@ export default function ItensTab({ ctx }) {
       </div>
       <ImageButton charId={char.id} crop shape={it.img_shape} label={it.img ? '📷 Trocar' : '📷 Foto'} onUploaded={(src, m) => patchItem(it.id, { img: src, img_shape: m.shape, img_orig: m.orig })} />
       {it.img && <button className="btn small" onClick={() => patchItem(it.id, { img: '', img_orig: '', img_shape: '' })}>Tirar foto</button>}
+      {master && editId !== it.id && <button className="btn small" onClick={() => setEditId(it.id)}>✎ Editar</button>}
       <button className="btn small danger" onClick={() => { writeItems(items.filter((x) => x.id !== it.id)); onRemoved?.() }}>Tirar</button>
     </div>
   )
@@ -67,8 +77,12 @@ export default function ItensTab({ ctx }) {
               <div className="item-detail">
                 {it.img ? <img className={'item-detail-img shape-' + (it.img_shape || 'quadrada')} src={it.img} alt={it.name} /> : <div className="item-detail-img empty" aria-hidden="true">🎒</div>}
                 <div className="stack tight">
-                  <h3>{it.name} <span className="badge">x{it.qty}</span></h3>
-                  {it.desc ? <p className="small pre">{it.desc}</p> : <p className="muted small">Sem descrição.</p>}
+                  {itemText(it, true) || (
+                    <>
+                      <h3>{it.name} <span className="badge">x{it.qty}</span></h3>
+                      {it.desc ? <p className="small pre">{it.desc}</p> : <p className="muted small">Sem descrição.</p>}
+                    </>
+                  )}
                   {canEdit && itemControls(it, () => setDetail(null))}
                 </div>
               </div>
@@ -86,8 +100,12 @@ export default function ItensTab({ ctx }) {
               </div>
             )}
             <div className="grow">
-              <b>{it.name}</b> <span className="badge">x{it.qty}</span>
-              {it.desc && <p className="small pre">{it.desc}</p>}
+              {itemText(it) || (
+                <>
+                  <b>{it.name}</b> <span className="badge">x{it.qty}</span>
+                  {it.desc && <p className="small pre">{it.desc}</p>}
+                </>
+              )}
             </div>
             {canEdit && itemControls(it)}
           </div>
@@ -117,9 +135,19 @@ export default function ItensTab({ ctx }) {
         {evolutions.map((e) => (
           <div key={e.id} className="skill">
             <div className="grow">
-              <b>{e.name}</b> <span className="badge">×{e.qty ?? 1}</span>
-              <div className="small">Rank {e.from} → {e.to}</div>
-              {e.description && <p className="small pre">{e.description}</p>}
+              {master && editId === e.id ? (
+                <div className="item-edit stack tight">
+                  <input value={e.name || ''} onChange={(ev) => writeEvos(evolutions.map((x) => (x.id === e.id ? { ...x, name: ev.target.value } : x)))} placeholder="Nome" aria-label="Nome do item de evolução" />
+                  <textarea rows={4} value={e.description || ''} onChange={(ev) => writeEvos(evolutions.map((x) => (x.id === e.id ? { ...x, description: ev.target.value } : x)))} placeholder="Descrição" aria-label="Descrição do item de evolução" />
+                  <div className="row"><button type="button" className="btn small primary" onClick={() => setEditId(null)}>Pronto</button><small className="muted">salva automaticamente</small></div>
+                </div>
+              ) : (
+                <>
+                  <b>{e.name}</b> <span className="badge">×{e.qty ?? 1}</span>
+                  <div className="small">Rank {e.from} → {e.to}</div>
+                  {e.description && <p className="small pre">{e.description}</p>}
+                </>
+              )}
             </div>
             {master && (
               <div className="col">
@@ -129,6 +157,7 @@ export default function ItensTab({ ctx }) {
                     onCommit={(n) => writeEvos(evolutions.map((x) => (x.id === e.id ? { ...x, qty: Math.max(0, n) } : x)).filter((x) => x.qty > 0))} />
                   <button className="btn small" onClick={() => writeEvos(evolutions.map((x) => (x.id === e.id ? { ...x, qty: (x.qty ?? 1) + 1 } : x)))}>+</button>
                 </div>
+                {editId !== e.id && <button className="btn small" onClick={() => setEditId(e.id)}>✎ Editar</button>}
                 <button className="btn small danger" onClick={() => writeEvos(evolutions.filter((x) => x.id !== e.id))}>Tirar</button>
               </div>
             )}
