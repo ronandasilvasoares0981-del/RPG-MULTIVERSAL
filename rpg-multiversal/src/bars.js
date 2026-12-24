@@ -1,5 +1,5 @@
 // Sistema de barras (Vida, Sanidade, Magicula) — mesma lógica do RPG de espaço.
-import { EFFECT_CATALOG, effectIcon, iconKey } from './fxcatalog'
+import { EFFECT_CATALOG, iconKey } from './fxcatalog'
 import { ATTRS } from './lib'
 
 export const BARS = [

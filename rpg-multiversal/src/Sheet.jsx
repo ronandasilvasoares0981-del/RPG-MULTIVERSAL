@@ -258,22 +258,35 @@ export default function Sheet({ id, profile, online }) {
   const doRoll = (expr, label = '') => {
     const c = charRef.current
     if (!c) return { error: 'Ficha não carregada' }
+    let res
     try {
-      // a conta usa o valor do substatus + bônus de estados (o player também vê a conta completa)
-      const res = roll(expr, effectiveAttrs(c.data?.attrs, effects))
-      const text = formatRoll(res)
-      const textPublic = formatRoll(res, true)
-      setLast({ ...res, text, label })
-      if (online) {
-        supabase.from('rolls').insert({
-          character_id: id, user_id: profile.id, label, expr: res.expression, total: res.total,
-          detail: { parts: res.parts, crit: res.crit, text, text_public: textPublic }
-        }).then(() => setRollTick((n) => n + 1))
-      }
-      return res
+      // confere a expressão aqui (erro aparece na hora); a conta usa substatus + bônus de estados
+      res = roll(expr, effectiveAttrs(c.data?.attrs, effects))
     } catch (e) {
       return { error: e.message }
     }
+    if (!online) {
+      // sem internet: rola só nesta tela (não entra no histórico)
+      setLast({ ...res, text: formatRoll(res), label })
+      return res
+    }
+    // com internet: o SERVIDOR sorteia e grava no histórico (ninguém consegue forjar o resultado)
+    setLast({ expression: res.expression, total: '…', text: 'Rolando…', label, rolling: true })
+    supabase.rpc('roll_dice', { p_char: id, p_expr: expr, p_label: label }).then(({ data, error }) => {
+      if (!error && data) { setLast({ ...data, label }); setRollTick((n) => n + 1); return }
+      if (error && /roll_dice/.test(error.message || '')) {
+        // banco ainda sem sql/migracao-dados.sql: jeito antigo
+        const text = formatRoll(res)
+        setLast({ ...res, text, label })
+        supabase.from('rolls').insert({
+          character_id: id, user_id: profile.id, label, expr: res.expression, total: res.total,
+          detail: { parts: res.parts, crit: res.crit, text, text_public: formatRoll(res, true) }
+        }).then(() => setRollTick((n) => n + 1))
+        return
+      }
+      setLast({ expression: res.expression, total: '—', text: error?.message || 'Falha ao rolar', label })
+    })
+    return res
   }
 
   const exportJson = () => {

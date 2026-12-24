@@ -87,10 +87,11 @@ function SkillList({ ctx, kind }) {
   const [ranks, setRanks] = useState([])
   const [racial, setRacial] = useState(false)
   const words = norm(q).split(/\s+/).filter(Boolean)
-  const visible = items.filter((s) =>
+  // a skill sendo editada continua na tela mesmo que a edição a tire do filtro
+  const visible = items.filter((s) => s.id === editing || (
     (!ranks.length || ranks.includes(s.rank || 'F')) &&
     (!racial || s.type === 'racial') &&
-    words.every((w) => norm(`${s.name} ${s.description} ${s.range} ${s.rank || 'F'}`).includes(w)))
+    words.every((w) => norm(`${s.name} ${s.description} ${s.range} ${s.rank || 'F'}`).includes(w))))
 
   // player adiciona tudo (nasce no rank F). Estilos de luta: o player também edita e remove os seus.
   // Magias/passivas já colocadas: só o mestre edita/remove. O rank é sempre do mestre (ou de uma evolução).

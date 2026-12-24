@@ -1,4 +1,3 @@
-import { useMemo } from 'react'
 import PhotoBox from '../PhotoBox'
 import { BARS, effectiveBars, modLabel } from '../bars'
 import { BarMeter } from '../BarUI'
