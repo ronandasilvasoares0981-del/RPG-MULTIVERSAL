@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
-import { ATTR_GROUPS, rankClass } from './lib'
+import { ATTR_GROUPS, TYPED_KINDS, rankClass, skillType, skillTypeName } from './lib'
 import LoreNote from './LoreNote'
 import { BARS, attrBonus, modLabel } from './bars'
 import { BarMeter } from './BarUI'
@@ -84,7 +84,7 @@ export default function ReadOnly({ token }) {
             <section className="panel" key={k}>
               <h3>{l}</h3>
               {skills[k].map((s) => (
-                <div key={s.id} className="skill"><span className={rankClass(s.rank || 'F')}>{s.rank || 'F'}</span><div className="grow"><b>{s.name}</b>
+                <div key={s.id} className="skill"><span className={rankClass(s.rank || 'F')}>{s.rank || 'F'}</span><div className="grow"><b>{s.name}</b>{TYPED_KINDS.includes(k) && <span className={'badge type-badge type-' + skillType(s)}>{skillTypeName(k, skillType(s))}</span>}
                   <div className="chips">{s.cost && <span>⚡ {s.cost}</span>}{s.damage && <span>⚔ {s.damage}</span>}{s.range && <span>🎯 {s.range}</span>}</div>
                   {s.description && <p className="small pre">{s.description}</p>}</div></div>
               ))}

@@ -92,6 +92,12 @@ export const rankClass = (r) => {
   const k = { Definitivo: 'def', 'Único': 'uni', Divino: 'div' }[r] || String(r || 'F').toLowerCase()
   return `rank rank-${k}${k.length > 1 ? ' rank-long' : ''}`
 }
+// tipo de magia/passiva (skills antigas, sem tipo, contam como Comum)
+export const SKILL_TYPES = [['comum', 'Comum', '✦'], ['racial', 'Raça', '🧬'], ['classe', 'Classe', '⚔']]
+export const TYPED_KINDS = ['magias', 'passivas']
+export const skillType = (s) => (SKILL_TYPES.some(([k]) => k === s?.type) ? s.type : 'comum')
+/** "Magia de Raça", "Passiva Comum"… */
+export const skillTypeName = (kind, type) => `${kind === 'magias' ? 'Magia' : 'Passiva'} ${{ comum: 'Comum', racial: 'de Raça', classe: 'de Classe' }[type]}`
 export const rankIdx = (r) => Math.max(0, RANKS.indexOf(r))
 
 export const fmtDate = (iso) => {

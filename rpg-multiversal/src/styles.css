@@ -906,3 +906,10 @@ input[type="checkbox"], input[type="radio"] { width: 16px !important; min-width:
 
 .item-edit textarea { width: 100%; resize: vertical; }
 .item-edit .row { align-items: center; }
+
+/* tipo da magia/passiva: Comum, de Raça, de Classe */
+.type-filters .rank-chip { padding-left: 12px; }
+.type-badge { margin-left: 8px; }
+.type-badge.type-comum { color: var(--muted); }
+.type-badge.type-racial { color: #9af0c8; border-color: rgba(61, 220, 151, 0.5); }
+.type-badge.type-classe { color: #a9c8ff; border-color: rgba(110, 160, 255, 0.55); }

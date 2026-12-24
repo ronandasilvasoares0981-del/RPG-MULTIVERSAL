@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../supabase'
-import { RANKS, rankClass, uid } from '../lib'
+import { RANKS, SKILL_TYPES, TYPED_KINDS, rankClass, skillType, skillTypeName, uid } from '../lib'
 import { Empty, Modal, Section } from '../ui'
 
 // as três categorias da tela "Escolha seu caminho" (a ordem é a das cartas)
@@ -16,14 +16,16 @@ const blank = { name: '', description: '', cost: '', damage: '', range: '', rank
 // busca sem diferenciar acento nem maiúscula
 const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
-/** Barra de pesquisa + filtro por rank (vários ranks ao mesmo tempo). */
-function SkillFilter({ items, q, setQ, ranks, setRanks, racial, setRacial, shown }) {
+/** Barra de pesquisa + filtros por rank e por tipo (vários ao mesmo tempo). */
+function SkillFilter({ kind, items, q, setQ, ranks, setRanks, types, setTypes, shown }) {
   const counts = {}
   for (const s of items) counts[s.rank || 'F'] = (counts[s.rank || 'F'] || 0) + 1
   const present = RANKS.filter((r) => counts[r])
-  const nRacial = items.filter((s) => s.type === 'racial').length
+  const typeCounts = {}
+  for (const s of items) typeCounts[skillType(s)] = (typeCounts[skillType(s)] || 0) + 1
+  const toggleType = (t) => setTypes(types.includes(t) ? types.filter((x) => x !== t) : [...types, t])
   const toggle = (r) => setRanks(ranks.includes(r) ? ranks.filter((x) => x !== r) : [...ranks, r])
-  const active = q || ranks.length || racial
+  const active = q || ranks.length || types.length
   return (
     <div className="skill-filter">
       <div className="skill-search">
@@ -37,14 +39,20 @@ function SkillFilter({ items, q, setQ, ranks, setRanks, racial, setRacial, shown
             <span className={rankClass(r)}>{r}</span><small>{counts[r]}</small>
           </button>
         ))}
-        {nRacial > 0 && (
-          <button type="button" className={'rank-chip' + (racial ? ' on' : '')} aria-pressed={racial} onClick={() => setRacial(!racial)}>🧬 Raça <small>{nRacial}</small></button>
-        )}
       </div>
+      {TYPED_KINDS.includes(kind) && (
+        <div className="rank-filters type-filters" role="group" aria-label="Filtrar por tipo">
+          {SKILL_TYPES.map(([t, label, icon]) => (
+            <button key={t} type="button" className={'rank-chip' + (types.includes(t) ? ' on' : '')} aria-pressed={types.includes(t)} onClick={() => toggleType(t)}>
+              <span aria-hidden="true">{icon}</span> {label} <small>{typeCounts[t] || 0}</small>
+            </button>
+          ))}
+        </div>
+      )}
       {active ? (
         <p className="muted small">
           Mostrando {shown} de {items.length}.{' '}
-          <button type="button" className="linkish" onClick={() => { setQ(''); setRanks([]); setRacial(false) }}>Limpar filtros</button>
+          <button type="button" className="linkish" onClick={() => { setQ(''); setRanks([]); setTypes([]) }}>Limpar filtros</button>
         </p>
       ) : null}
     </div>
@@ -70,6 +78,13 @@ function SkillForm({ kind, value, onChange, master }) {
             </select>
           </label>
         )}
+        {TYPED_KINDS.includes(kind) && (
+          <label className="inline">Tipo
+            <select value={skillType(value)} onChange={(e) => set('type', e.target.value)} style={{ width: 178 }}>
+              {SKILL_TYPES.map(([t]) => <option key={t} value={t}>{skillTypeName(kind, t)}</option>)}
+            </select>
+          </label>
+        )}
       </div>
     </div>
   )
@@ -85,12 +100,12 @@ function SkillList({ ctx, kind }) {
   const [err, setErr] = useState('')
   const [q, setQ] = useState('')
   const [ranks, setRanks] = useState([])
-  const [racial, setRacial] = useState(false)
+  const [types, setTypes] = useState([])
   const words = norm(q).split(/\s+/).filter(Boolean)
   // a skill sendo editada continua na tela mesmo que a edição a tire do filtro
   const visible = items.filter((s) => s.id === editing || (
     (!ranks.length || ranks.includes(s.rank || 'F')) &&
-    (!racial || s.type === 'racial') &&
+    (!types.length || types.includes(skillType(s))) &&
     words.every((w) => norm(`${s.name} ${s.description} ${s.range} ${s.rank || 'F'}`).includes(w))))
 
   // player adiciona tudo (nasce no rank F). Estilos de luta: o player também edita e remove os seus.
@@ -101,7 +116,7 @@ function SkillList({ ctx, kind }) {
   const write = (next) => setCol('skills', (cur) => ({ ...cur, [kind]: next }))
   const add = () => {
     if (!form.name.trim()) return
-    write([...items, { id: uid(), ...form, name: form.name.trim(), rank: master ? form.rank : 'F' }])
+    write([...items, { id: uid(), ...form, name: form.name.trim(), rank: master ? form.rank : 'F', ...(TYPED_KINDS.includes(kind) ? { type: skillType(form) } : {}) }])
     setForm(blank)
   }
 
@@ -117,7 +132,7 @@ function SkillList({ ctx, kind }) {
     <div className="stack">
       {err && <p className="notice">{err}</p>}
       {items.length === 0 && <Empty>Nada aqui ainda.</Empty>}
-      {items.length > 0 && <SkillFilter items={items} q={q} setQ={setQ} ranks={ranks} setRanks={setRanks} racial={racial} setRacial={setRacial} shown={visible.length} />}
+      {items.length > 0 && <SkillFilter kind={kind} items={items} q={q} setQ={setQ} ranks={ranks} setRanks={setRanks} types={types} setTypes={setTypes} shown={visible.length} />}
       {items.length > 0 && visible.length === 0 && <Empty>Nenhuma skill encontrada com esses filtros.</Empty>}
       {visible.map((s) => {
         const usable = evos.filter((e) => (e.from || 'F') === (s.rank || 'F'))
@@ -132,7 +147,7 @@ function SkillList({ ctx, kind }) {
               <>
                 <RankBadge rank={s.rank} />
                 <div className="grow">
-                  <b>{s.name}</b>{s.source === 'carta' && <span className="badge">carta</span>}
+                  <b>{s.name}</b>{TYPED_KINDS.includes(kind) && <span className={'badge type-badge type-' + skillType(s)}>{skillTypeName(kind, skillType(s))}</span>}{s.source === 'carta' && <span className="badge">carta</span>}
                   <div className="chips">
                     {s.cost && <span>⚡ {s.cost}</span>}
                     {s.damage && <span>⚔ {s.damage}</span>}
