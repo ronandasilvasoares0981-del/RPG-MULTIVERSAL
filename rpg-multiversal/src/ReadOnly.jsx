@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
 import { ATTR_GROUPS, rankClass } from './lib'
+import LoreNote from './LoreNote'
 import { BARS, attrBonus, modLabel } from './bars'
 import { BarMeter } from './BarUI'
 import { Fx } from './ui'
@@ -38,9 +39,11 @@ export default function ReadOnly({ token }) {
 
         {(m.blessing || m.curse || m.elements) && (
           <section className="panel">
-            {m.blessing && <p><b>Benção:</b> {m.blessing}</p>}
-            {m.curse && <p><b>Maldição:</b> {m.curse}</p>}
-            {m.elements && <p><b>Elementos:</b> {m.elements}</p>}
+            <div className="lore-notes">
+              <LoreNote kind="buff" icon="✝" title="Bênção" text={m.blessing} />
+              <LoreNote kind="debuff" icon="☠" title="Maldição" text={m.curse} />
+              <LoreNote icon="✦" title="Elementos" text={m.elements} />
+            </div>
           </section>
         )}
 

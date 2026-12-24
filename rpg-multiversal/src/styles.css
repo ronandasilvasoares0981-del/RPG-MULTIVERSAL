@@ -884,3 +884,15 @@ input[type="checkbox"], input[type="radio"] { width: 16px !important; min-width:
 /* quantidade digitada pelo mestre */
 .qty-row { flex-wrap: nowrap; align-items: center; }
 .qty-input { width: 72px !important; min-width: 0 !important; flex: 0 0 72px; padding: 6px 8px; text-align: center; }
+
+/* bênção / maldição / elementos em quadro de texto */
+.lore-notes { display: grid; gap: 8px; margin: 8px 0; justify-items: start; }
+.lore-note { width: 100%; max-width: 720px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line); border-left-width: 4px; background: rgba(255, 255, 255, 0.04); }
+.lore-note.buff { border-color: rgba(61, 220, 151, 0.45); border-left-color: #3ddc97; background: rgba(61, 220, 151, 0.08); }
+.lore-note.debuff { border-color: rgba(255, 77, 94, 0.45); border-left-color: #ff4d5e; background: rgba(255, 77, 94, 0.08); }
+.lore-title { font-weight: 700; font-size: 0.85rem; letter-spacing: 0.03em; margin-bottom: 4px; }
+.lore-note.buff .lore-title { color: #9af0c8; }
+.lore-note.debuff .lore-title { color: #ffb0b8; }
+.lore-text { margin: 0; font-size: 0.92rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lore-text.clamp { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+.lore-more { margin-top: 4px; font-size: 0.82rem; }

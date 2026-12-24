@@ -111,8 +111,8 @@ export default function FichaTab({ ctx }) {
         </div>
         <XpBar m={m} master={master} onChange={(patch) => setCol('master_data', (cur) => ({ ...cur, ...patch }))} />
         <div className="grid two">
-          <Field label="Benção" value={m.blessing} onChange={(v) => setM('blessing', v)} locked={!master} lockNote textarea rows={2} />
-          <Field label="Maldição" value={m.curse} onChange={(v) => setM('curse', v)} locked={!master} lockNote textarea rows={2} />
+          <Field label="Benção" value={m.blessing} onChange={(v) => setM('blessing', v)} locked={!master} lockNote textarea rows={5} />
+          <Field label="Maldição" value={m.curse} onChange={(v) => setM('curse', v)} locked={!master} lockNote textarea rows={5} />
         </div>
         <Field label="Elementos" value={m.elements} onChange={(v) => setM('elements', v)} locked={!master} lockNote placeholder="Ex.: Fogo, Luz" />
       </Section>

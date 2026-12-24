@@ -5,6 +5,7 @@ import { iconKey } from '../fxcatalog'
 import AttrTiles from '../AttrTiles'
 import { CoinBadge, coinsText } from '../CoinBar'
 import IdMini from '../IdMini'
+import LoreNote from '../LoreNote'
 import { Fx } from '../ui'
 import XpBar from '../XpBar'
 import { classText, subclassesOf } from '../lib'
@@ -50,11 +51,13 @@ export default function GeralTab({ ctx }) {
           <p className="muted">{[d.race, classText(d, m), d.place].filter(Boolean).join(' · ') || 'Preencha a aba Ficha'}</p>
           <XpBar m={m} compact />
           {(m.elements || m.blessing || m.curse) && (
-            <p className="small">
-              {m.elements && <span className="chip">✦ {m.elements}</span>}
-              {m.blessing && <span className="chip buff">Benção: {m.blessing}</span>}
-              {m.curse && <span className="chip debuff">Maldição: {m.curse}</span>}
-            </p>
+            <div className="lore-notes">
+              {m.elements && (m.elements.length <= 60 && !m.elements.includes('\n')
+                ? <span className="chip">✦ {m.elements}</span>
+                : <LoreNote icon="✦" title="Elementos" text={m.elements} />)}
+              <LoreNote kind="buff" icon="✝" title="Bênção" text={m.blessing} />
+              <LoreNote kind="debuff" icon="☠" title="Maldição" text={m.curse} />
+            </div>
           )}
           <div className="fxchips">
             {effects.map((e) => (
