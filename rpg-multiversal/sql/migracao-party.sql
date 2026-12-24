@@ -22,7 +22,7 @@ grant execute on function party_set_hide(uuid, boolean) to authenticated;
 -- a função ganhou colunas novas: apaga a versão anterior antes de recriar
 drop function if exists party_npc_status(uuid);
 create or replace function party_npc_status(p_party uuid)
-returns table (character_id uuid, name text, npc_type text, photo_url text, hidden boolean, bars jsonb, attrs jsonb, totals jsonb, effects jsonb)
+returns table (character_id uuid, name text, npc_type text, photo_url text, hidden boolean, bars jsonb, attrs jsonb, totals jsonb, effects jsonb, info jsonb)
 language sql stable security definer set search_path = public as $$
   select c.id,
          coalesce(nullif(c.data->>'name', ''), 'Sem nome'),
@@ -33,7 +33,13 @@ language sql stable security definer set search_path = public as $$
          case when v.pode then coalesce(c.data->'attrs', '{}'::jsonb) end,
          case when v.pode then coalesce(c.data->'totals', '{}'::jsonb) end,
          case when v.pode then coalesce((select jsonb_agg(jsonb_build_object('kind', e.kind, 'name', e.name, 'icon', e.icon, 'mods', e.mods) order by e.created_at)
-                   from effects e where e.character_id = c.id), '[]'::jsonb) end
+                   from effects e where e.character_id = c.id), '[]'::jsonb) end,
+         -- level, classe, elementos e subclasses (também somem quando o status está escondido)
+         case when v.pode then jsonb_build_object(
+           'level', c.master_data->'level', 'class_level', c.master_data->'class_level',
+           'class', c.data->>'class', 'race', c.data->>'race', 'elements', c.master_data->>'elements',
+           'subclasses', c.master_data->'subclasses',
+           'subclass', c.data->>'subclass', 'subclass_level', c.master_data->'subclass_level') end
   from party_members pm
   join characters c on c.id = pm.character_id
   -- escondido: só o mestre e o dono do personagem veem os números

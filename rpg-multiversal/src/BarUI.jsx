@@ -33,7 +33,7 @@ export function BarMeter({ def, bar, compact, pctOnly, veil, effects }) {
             {def.label}
             {special ? <em className="bar2-state"> · {BAR_SPECIALS[def.key][special]}</em> : buffWin ? <em className="bar2-state buff"> · {buffWin.name}</em> : null}
           </span>
-          <strong>{pctOnly ? `${p}%` : `${bar.cur}/${bar.max}`}</strong>
+          <strong>{pctOnly ? `${p}%` : `${Number(bar.cur).toLocaleString('pt-BR')}/${Number(bar.max).toLocaleString('pt-BR')}`}</strong>
         </div>
         <div className="bar2-track" role="meter" aria-label={def.label} aria-valuemin={0} aria-valuemax={pctOnly ? 100 : bar.max} aria-valuenow={pctOnly ? p : bar.cur}>
           <i style={{ width: `${Math.max(0, p)}%` }} />

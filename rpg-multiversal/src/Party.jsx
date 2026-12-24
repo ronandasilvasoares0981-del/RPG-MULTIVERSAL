@@ -5,7 +5,8 @@ import { BARS, effectiveBars } from './bars'
 import { BarMeter } from './BarUI'
 import StatsBlock from './StatsBlock'
 import IdMini from './IdMini'
-import { NPC_TYPES } from './lib'
+import { NPC_TYPES, rankClass, subclassesOf } from './lib'
+import LoreNote from './LoreNote'
 
 /** Cartões dos membros aceitos da party (com rank de guilda). */
 function PartyCards({ partyId, sig }) {
@@ -57,8 +58,35 @@ function MemberStatus({ partyId, characterId }) {
   if (row.hidden && !row.bars) return <p className="muted small">🔒 Este personagem escondeu o status da party.</p>
   const fx = row.effects || []
   const eb = effectiveBars(Object.fromEntries(BARS.map((b) => [b.key, { cur: Number(row.bars?.[b.key]?.cur) || 0, max: Number(row.bars?.[b.key]?.max) || 100 }])), fx)
+  const inf = row.info || {}
+  const subs = subclassesOf({ subclass: inf.subclass }, { subclasses: inf.subclasses, subclass_level: inf.subclass_level }).filter((s) => s.name || s.level)
   return (
     <div className="npc-status">
+      {row.info && (
+        <div className="member-info">
+          <div className="member-chips">
+            <span className="badge">Nv {inf.level ?? 1}</span>
+            <span className="badge">Classe {inf.class ? `${inf.class} · ` : ''}Nv {inf.class_level ?? 1}</span>
+            {inf.race && <span className="badge">{inf.race}</span>}
+          </div>
+          {subs.length > 0 && (
+            <div className="member-subs">
+              <small className="muted">Subclasses</small>
+              <div className="member-chips">
+                {subs.map((s, i) => (
+                  <span key={s.id || i} className="badge sub-badge">
+                    {s.name || 'Subclasse'} · Nv {s.level ?? 0}
+                    {s.rank && <span className={rankClass(s.rank)}>{s.rank}</span>}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+          {inf.elements && (inf.elements.length <= 60 && !inf.elements.includes('\n')
+            ? <div className="member-chips"><span className="chip">✦ {inf.elements}</span></div>
+            : <LoreNote icon="✦" title="Elementos" text={inf.elements} lines={2} />)}
+        </div>
+      )}
       <div className="grid three npc-bars">
         {BARS.map((b) => <BarMeter key={b.key} def={b} bar={eb[b.key]} compact veil effects={fx} />)}
       </div>

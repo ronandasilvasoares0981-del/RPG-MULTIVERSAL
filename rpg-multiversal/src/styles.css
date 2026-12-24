@@ -896,3 +896,10 @@ input[type="checkbox"], input[type="radio"] { width: 16px !important; min-width:
 .lore-text { margin: 0; font-size: 0.92rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .lore-text.clamp { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
 .lore-more { margin-top: 4px; font-size: 0.82rem; }
+
+/* party: level, subclasses e elementos do membro */
+.member-info { display: grid; gap: 8px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px dashed var(--line); }
+.member-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.member-subs { display: grid; gap: 4px; }
+.sub-badge { display: inline-flex; align-items: center; gap: 6px; }
+.sub-badge .rank { min-width: 0; height: 20px; font-size: 0.6rem; padding: 0 6px; border-radius: 5px; }
