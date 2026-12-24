@@ -913,3 +913,12 @@ input[type="checkbox"], input[type="radio"] { width: 16px !important; min-width:
 .type-badge.type-comum { color: var(--muted); }
 .type-badge.type-racial { color: #9af0c8; border-color: rgba(61, 220, 151, 0.5); }
 .type-badge.type-classe { color: #a9c8ff; border-color: rgba(110, 160, 255, 0.55); }
+
+/* pontos de classe */
+.class-points { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 0.88rem; }
+.class-points b { color: var(--gold); font-size: 1.05rem; }
+.class-points.over b, .pts-tag.over { color: #ff7a86; }
+.class-points label.inline input { width: 64px !important; min-width: 0 !important; padding: 4px 6px; text-align: center; }
+.levels .class-points { min-height: 40px; }
+.subclass-row .class-points { grid-column: 1 / -1; padding-bottom: 8px; border-bottom: 1px dashed var(--line); }
+@media (max-width: 640px) { .subclass-row .class-points { grid-row: 3; } }

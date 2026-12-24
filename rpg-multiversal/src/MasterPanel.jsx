@@ -160,7 +160,23 @@ export function parseAmount(s) {
   else num = num.replace(/[.,]/g, '') // "1.500.000" → 1500000
   return Math.min(MAX_DELTA, Math.max(0, Math.round(parseFloat(num) * mult) || 0))
 }
-const costOf = (s) => parseAmount(String(s?.cost || '').match(/[\d.,]+\s*(?:k|mil|mi|m|bi|b)?/i)?.[0] || '')
+/**
+ * Custo em Magicula escrito na skill: "75", "1.500 Magículas", "1,5 mi", "3% das Magículas máximas".
+ * Outros recursos ("1 munição", "2 turnos") não contam. `extra`: há mais custo além do primeiro ("25% + …").
+ */
+export function skillCost(cost, max) {
+  const t = String(cost || '').trim()
+  const m = t.match(/^(\d+(?:[.,]\d+)*)\s*(%|(?:k|mil|mi|m|bi|b)(?![a-zà-ú]))?\s*(.*)$/is)
+  if (!m) return { n: 0, extra: false }
+  const rest = m[3].toLowerCase()
+  // depois do número só pode vir nada, pontuação ou palavras de Magicula
+  if (/^[a-zà-ú]/.test(rest) && !/^(?:(?:d[aeo]s?|em|por)\s+)?(?:mag[ií]c|mana|energia|stamina|mp\b|total|m[aá]xim|turno|uso|rodada)/.test(rest)) return { n: 0, extra: false }
+  if (/^(?:turno|uso|rodada)/.test(rest)) return { n: 0, extra: false }
+  const n = m[2] === '%'
+    ? Math.round(((Number(max) || 0) * parseFloat(m[1].replace(',', '.'))) / 100)
+    : parseAmount(m[1] + (m[2] || ''))
+  return { n, pct: m[2] === '%' ? m[1] + '%' : '', extra: rest.includes('+') }
+}
 
 /** Campo para tirar (dano/gasto) ou somar (cura) um valor qualquer numa barra. */
 function BarAmount({ label, onApply }) {
@@ -178,15 +194,15 @@ function BarAmount({ label, onApply }) {
 }
 
 /** Escolhe uma magia ou estilo da ficha e desconta o custo da Magicula. */
-function UseSkill({ c, onUse }) {
-  const list = ['magias', 'estilos'].flatMap((k) => (c.skills?.[k] || []).map((s) => ({ ...s, kind: k, n: costOf(s) }))).filter((s) => s.n > 0)
+function UseSkill({ c, max, onUse }) {
+  const list = ['magias', 'estilos'].flatMap((k) => (c.skills?.[k] || []).map((s) => ({ ...s, kind: k, ...skillCost(s.cost, max) }))).filter((s) => s.n > 0)
   if (!list.length) return null
   return (
     <select className="use-skill" value="" onChange={(e) => { const s = list.find((x) => x.id === e.target.value); if (s) onUse(s) }} aria-label="Usar skill e descontar o custo da Magicula">
       <option value="">✨ Usar skill (desconta Magicula)…</option>
       {['magias', 'estilos'].map((k) => (
         <optgroup key={k} label={k === 'magias' ? 'Magias' : 'Estilos de luta'}>
-          {list.filter((s) => s.kind === k).map((s) => <option key={s.id} value={s.id}>{s.name} — {fmtN(s.n)}{s.rank ? ` · ${s.rank}` : ''}</option>)}
+          {list.filter((s) => s.kind === k).map((s) => <option key={s.id} value={s.id}>{s.name} — {fmtN(s.n)}{s.pct ? ` (${s.pct})` : ''}{s.extra ? ' + extra' : ''}{s.rank ? ` · ${s.rank}` : ''}</option>)}
         </optgroup>
       ))}
     </select>
@@ -329,7 +345,7 @@ function Combate({ profile }) {
                     <button className="btn small" onClick={() => adjust(c, b.key, 5)}>+5</button>
                   </div>
                   <BarAmount label={b.label} onApply={(d) => apply(c, b.key, d, b.key === 'vida' && d < 0 ? 'dano' : '')} />
-                  {b.key === 'stamina' && <UseSkill c={c} onUse={(s) => apply(c, 'stamina', -s.n, s.name)} />}
+                  {b.key === 'stamina' && <UseSkill c={c} max={effectiveBars({ [b.key]: bar(c, b.key) }, fx.filter((x) => x.character_id === c.id))[b.key]?.max ?? bar(c, b.key).max} onUse={(s) => apply(c, 'stamina', -s.n, s.name)} />}
                 </div>
               ))}
             </div>

@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { supabase } from '../supabase'
-import { ATTR_GROUPS, GUILD_RANKS, RANKS, rankClass, resizeImage, subclassesOf, uid } from '../lib'
+import { ATTR_GROUPS, GUILD_RANKS, RANKS, classPools, rankClass, resizeImage, subclassesOf, uid } from '../lib'
 import { Field, Num, Section } from '../ui'
 import AttrTiles from '../AttrTiles'
 import XpBar from '../XpBar'
+import ClassPoints from '../ClassPoints'
 
 /** Subclasses: só o mestre adiciona, renomeia, muda o level e remove. */
-function Subclasses({ d, m, master, setCol }) {
+function Subclasses({ d, m, master, setCol, pools }) {
   const list = subclassesOf(d, m)
   const save = (next) => {
     setCol('master_data', (cur) => { const c = { ...(cur || {}), subclasses: next }; delete c.subclass_level; return c })
@@ -33,6 +34,7 @@ function Subclasses({ d, m, master, setCol }) {
                 </select></label>
             : s.rank ? <span className={rankClass(s.rank)} title={`Rank ${s.rank}`}>{s.rank}</span> : <span />}
           {master && <button type="button" className="btn small danger" onClick={() => { if (confirm(`Remover a subclasse "${s.name || i + 1}"?`)) save(list.filter((x) => x.id !== s.id)) }} aria-label={`Remover subclasse ${s.name}`}>✕</button>}
+          <ClassPoints pool={pools.find((x) => x.key === s.id)} master={master} onBonus={(v) => upd(s.id, { pts_bonus: v })} />
         </div>
       ))}
     </div>
@@ -44,6 +46,7 @@ export default function FichaTab({ ctx }) {
   const d = char.data || {}
   const m = char.master_data || {}
   const attrs = d.attrs || {}
+  const pools = classPools(d, m, char.skills)
   const [upErr, setUpErr] = useState('')
 
   const setD = (k, v) => setCol('data', (cur) => ({ ...cur, [k]: v }))
@@ -93,8 +96,10 @@ export default function FichaTab({ ctx }) {
         <div className="grid three levels">
           <Num label="Level" value={m.level} onChange={(v) => setM('level', v)} locked={!master} lockNote />
           <Num label="Level da Classe" value={m.class_level} onChange={(v) => setM('class_level', v)} locked={!master} lockNote />
+          <div className="field"><span>Pontos de {pools[0].name}</span><ClassPoints pool={pools[0]} master={master} onBonus={(v) => setM('class_points_bonus', v)} /></div>
         </div>
-        <Subclasses d={d} m={m} master={master} setCol={setCol} />
+        <Subclasses d={d} m={m} master={master} setCol={setCol} pools={pools} />
+        <p className="muted small">Cada level de classe ou subclasse dá 1 ponto. Subclasses com “Elemento” no nome não dão pontos. Os gastos são os pontos marcados em cada magia, passiva e estilo.</p>
         <div className="grid two">
           <Num label="XP atual" value={m.xp} onChange={(v) => setM('xp', Math.max(0, v))} locked={!master} lockNote />
           <Num label="XP para o próximo level" value={m.xp_next} onChange={(v) => setM('xp_next', Math.max(0, v))} locked={!master} lockNote />

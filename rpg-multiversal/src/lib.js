@@ -178,6 +178,27 @@ export const classText = (d, m) => {
   const shown = subs.length > 3 ? [...subs.slice(0, 2), `+${subs.length - 2}`] : subs
   return [d?.class, ...shown].filter(Boolean).join(' · ')
 }
+/** Subclasse de elemento ("Elemento Fogo") não dá pontos. */
+export const isElement = (name) => /element/i.test(String(name || ''))
+/**
+ * Pontos de classe: 1 por level da classe e de cada subclasse (menos as de elemento) + extras do mestre.
+ * Cada skill guarda quanto custou (pts) e de onde saiu (pts_from: 'main' ou o id da subclasse).
+ */
+export const classPools = (d, m, skills) => {
+  const spent = {}
+  for (const k of ['magias', 'passivas', 'estilos']) {
+    for (const s of skills?.[k] || []) if (s?.pts_from) spent[s.pts_from] = (spent[s.pts_from] || 0) + Math.max(0, Number(s.pts) || 0)
+  }
+  const pool = (key, name, level, bonus) => {
+    const b = Number(bonus) || 0
+    const total = Math.max(0, Number(level) || 0) + b
+    return { key, name, bonus: b, total, spent: spent[key] || 0, free: total - (spent[key] || 0) }
+  }
+  return [
+    pool('main', String(d?.class || '').trim() || 'Classe', m?.class_level, m?.class_points_bonus),
+    ...subclassesOf(d, m).filter((s) => !isElement(s.name)).map((s) => pool(s.id, s.name || 'Subclasse', s.level, s.pts_bonus))
+  ]
+}
 /** XP: master_data.xp (atual) e master_data.xp_next (quanto falta para o próximo level). */
 export const xpInfo = (m) => {
   const xp = Math.max(0, Number(m?.xp) || 0)
