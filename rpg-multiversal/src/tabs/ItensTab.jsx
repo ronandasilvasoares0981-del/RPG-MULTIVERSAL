@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { RANKS, uid } from '../lib'
-import { Empty, Section } from '../ui'
+import { Empty, NumInput, Section } from '../ui'
 import { ImageButton, Lightbox } from '../Images'
 import { Modal } from '../ui'
 
@@ -26,8 +26,10 @@ export default function ItensTab({ ctx }) {
   // função (não componente): assim o recorte aberto não some quando a ficha salva e redesenha
   const itemControls = (it, onRemoved) => (
     <div className="col item-controls">
-      <div className="row">
+      <div className="row qty-row">
         <button className="btn small" onClick={() => patchItem(it.id, { qty: Math.max(0, (it.qty || 0) - 1) })} aria-label={`Diminuir ${it.name}`}>-</button>
+        {/* o mestre digita a quantidade direto */}
+        {master && <NumInput className="qty-input" value={it.qty || 0} live={false} onCommit={(n) => patchItem(it.id, { qty: Math.max(0, n) })} aria-label={`Quantidade de ${it.name}`} title="Digite a quantidade e aperte Enter" />}
         <button className="btn small" onClick={() => patchItem(it.id, { qty: (it.qty || 0) + 1 })} aria-label={`Aumentar ${it.name}`}>+</button>
       </div>
       <ImageButton charId={char.id} crop shape={it.img_shape} label={it.img ? '📷 Trocar' : '📷 Foto'} onUploaded={(src, m) => patchItem(it.id, { img: src, img_shape: m.shape, img_orig: m.orig })} />
@@ -121,8 +123,10 @@ export default function ItensTab({ ctx }) {
             </div>
             {master && (
               <div className="col">
-                <div className="row">
+                <div className="row qty-row">
                   <button className="btn small" onClick={() => writeEvos(evolutions.map((x) => (x.id === e.id ? { ...x, qty: Math.max(0, (x.qty ?? 1) - 1) } : x)).filter((x) => x.qty > 0))}>-</button>
+                  <NumInput className="qty-input" value={e.qty ?? 1} live={false} aria-label={`Quantidade de ${e.name}`} title="Digite a quantidade e aperte Enter (0 remove)"
+                    onCommit={(n) => writeEvos(evolutions.map((x) => (x.id === e.id ? { ...x, qty: Math.max(0, n) } : x)).filter((x) => x.qty > 0))} />
                   <button className="btn small" onClick={() => writeEvos(evolutions.map((x) => (x.id === e.id ? { ...x, qty: (x.qty ?? 1) + 1 } : x)))}>+</button>
                 </div>
                 <button className="btn small danger" onClick={() => writeEvos(evolutions.filter((x) => x.id !== e.id))}>Tirar</button>

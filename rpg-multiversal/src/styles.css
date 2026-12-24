@@ -880,3 +880,7 @@ input[type="checkbox"], input[type="radio"] { width: 16px !important; min-width:
   .item-row.has-img .item-controls { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; }
   .item-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* quantidade digitada pelo mestre */
+.qty-row { flex-wrap: nowrap; align-items: center; }
+.qty-input { width: 72px !important; min-width: 0 !important; flex: 0 0 72px; padding: 6px 8px; text-align: center; }
