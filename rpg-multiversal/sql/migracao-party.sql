@@ -52,3 +52,31 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function party_npc_status(uuid) from public, anon;
 grant execute on function party_npc_status(uuid) to authenticated;
+
+-- Party: cartões dos membros aceitos (só dados do cartão: nome, foto, raça, classe, player, local e guilda).
+-- Moedas e o resto da ficha não são enviados.
+create or replace function party_cards(p_party uuid)
+returns table (character_id uuid, is_npc boolean, npc_type text, name text, card_title text, race text, class text,
+               player_name text, place text, photo_url text, guild text, guild_rank text)
+language sql stable security definer set search_path = public as $$
+  select c.id, c.is_npc,
+         coalesce(c.master_data->>'npc_type', 'npc'),
+         coalesce(nullif(c.data->>'name', ''), 'Sem nome'),
+         c.data->>'card_title', c.data->>'race', c.data->>'class',
+         c.data->>'player_name', c.data->>'place', c.photo_url,
+         c.master_data->>'guild', c.master_data->>'guild_rank'
+  from party_members pm
+  join characters c on c.id = pm.character_id
+  where pm.party_id = p_party
+    and pm.status = 'aceito'
+    and auth.uid() is not null
+    and (
+      is_master()
+      or exists (select 1 from parties p where p.id = p_party and p.owner_id = auth.uid())
+      or exists (select 1 from party_members me join characters mc on mc.id = me.character_id
+                 where me.party_id = p_party and me.status = 'aceito' and mc.owner_id = auth.uid())
+    )
+  order by pm.created_at
+$$;
+revoke all on function party_cards(uuid) from public, anon;
+grant execute on function party_cards(uuid) to authenticated;

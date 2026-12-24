@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Section } from '../ui'
+import { Gallery } from '../Images'
 
 const words = (t) => (String(t || '').trim().match(/\S+/g) || []).length
 
@@ -11,11 +12,14 @@ export default function HistoriaTab({ ctx }) {
   const [editing, setEditing] = useState(canEdit && !story.trim())
   const set = (k, v) => setCol('data', (cur) => ({ ...cur, [k]: v }))
   const n = words(story)
+  const imgs = d.story_images || []
+  // aceita lista ou função (vários envios terminando ao mesmo tempo não se atropelam)
+  const setImgs = (v) => setCol('data', (cur) => ({ ...cur, story_images: typeof v === 'function' ? v(cur.story_images || []) : v }))
 
   return (
     <Section
       title="História"
-      right={canEdit && (story.trim() || editing) ? (
+      right={canEdit && (story.trim() || imgs.length || editing) ? (
         <button type="button" className="btn small" onClick={() => setEditing((e) => !e)}>{editing ? 'Ler' : 'Editar'}</button>
       ) : null}
     >
@@ -29,11 +33,15 @@ export default function HistoriaTab({ ctx }) {
               placeholder={'Origem, família, o que aconteceu antes da aventura, objetivos, medos, segredos...\n\nDeixe uma linha em branco para separar parágrafos.'} />
           </label>
           <small className="muted">{n} {n === 1 ? 'palavra' : 'palavras'} · salva automaticamente</small>
+          <div className="field"><span>Imagens da história</span>
+            <Gallery images={imgs} canEdit charId={char.id} onChange={setImgs} />
+          </div>
         </div>
-      ) : story.trim() || d.story_tagline ? (
+      ) : story.trim() || d.story_tagline || imgs.length ? (
         <article className="story">
           {d.story_tagline && <p className="story-tagline">{d.story_tagline}</p>}
           {story.split(/\n\s*\n/).filter((p) => p.trim()).map((p, i) => <p key={i}>{p.trim()}</p>)}
+          {imgs.length > 0 && <Gallery images={imgs} canEdit={false} charId={char.id} onChange={setImgs} />}
         </article>
       ) : (
         <p className="muted">{canEdit ? 'Ainda sem história.' : 'Este personagem ainda não tem história.'}</p>

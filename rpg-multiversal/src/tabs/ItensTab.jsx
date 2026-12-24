@@ -1,18 +1,22 @@
 import { useState } from 'react'
 import { RANKS, uid } from '../lib'
 import { Empty, Section } from '../ui'
+import { ImageButton, Lightbox } from '../Images'
 
 export default function ItensTab({ ctx }) {
   const { char, setCol, canEdit, master } = ctx
   const items = char.data?.items || []
   const contracts = char.master_data?.contracts || []
-  const [form, setForm] = useState({ name: '', qty: 1, desc: '' })
+  const [form, setForm] = useState({ name: '', qty: 1, desc: '', img: '' })
+  const [zoom, setZoom] = useState(null)
   const [cform, setCform] = useState({ name: '', description: '' })
   const evolutions = char.master_data?.evolutions || []
   const [eform, setEform] = useState({ name: 'Pergaminho de Evolução', from: 'F', to: 'E', qty: 1 })
   const writeEvos = (next) => setCol('master_data', (cur) => ({ ...cur, evolutions: next }))
 
   const writeItems = (next) => setCol('data', (cur) => ({ ...cur, items: next }))
+  // muda um item a partir do estado mais novo (o envio da foto pode terminar depois de outras edições)
+  const patchItem = (id, patch) => setCol('data', (cur) => ({ ...cur, items: (cur.items || []).map((x) => (x.id === id ? { ...x, ...patch } : x)) }))
   const writeContracts = (next) => setCol('master_data', (cur) => ({ ...cur, contracts: next }))
 
   return (
@@ -21,6 +25,11 @@ export default function ItensTab({ ctx }) {
         {items.length === 0 && <Empty>Mochila vazia.</Empty>}
         {items.map((it) => (
           <div key={it.id} className="skill">
+            {it.img && (
+              <button type="button" className="item-thumb" onClick={() => setZoom(it)} aria-label={`Ampliar foto de ${it.name}`}>
+                <img src={it.img} alt={it.name} loading="lazy" />
+              </button>
+            )}
             <div className="grow">
               <b>{it.name}</b> <span className="badge">x{it.qty}</span>
               {it.desc && <p className="small pre">{it.desc}</p>}
@@ -31,11 +40,14 @@ export default function ItensTab({ ctx }) {
                   <button className="btn small" onClick={() => writeItems(items.map((x) => (x.id === it.id ? { ...x, qty: Math.max(0, x.qty - 1) } : x)))}>-</button>
                   <button className="btn small" onClick={() => writeItems(items.map((x) => (x.id === it.id ? { ...x, qty: x.qty + 1 } : x)))}>+</button>
                 </div>
+                <ImageButton charId={char.id} label={it.img ? '📷 Trocar' : '📷 Foto'} onUploaded={(src) => patchItem(it.id, { img: src })} />
+                {it.img && <button className="btn small" onClick={() => patchItem(it.id, { img: '' })}>Tirar foto</button>}
                 <button className="btn small danger" onClick={() => writeItems(items.filter((x) => x.id !== it.id))}>Tirar</button>
               </div>
             )}
           </div>
         ))}
+        {zoom && <Lightbox src={zoom.img} caption={zoom.name} onClose={() => setZoom(null)} />}
         {canEdit && (
           <div className="add-form">
             <h4>Novo item</h4>
@@ -44,7 +56,12 @@ export default function ItensTab({ ctx }) {
               <input type="number" min="1" style={{ width: 90 }} value={form.qty} onChange={(e) => setForm({ ...form, qty: Math.max(1, Number(e.target.value) || 1) })} />
             </div>
             <textarea rows={2} placeholder="Descrição" value={form.desc} onChange={(e) => setForm({ ...form, desc: e.target.value })} />
-            <button className="btn primary" onClick={() => { if (!form.name.trim()) return; writeItems([...items, { id: uid(), ...form, name: form.name.trim() }]); setForm({ name: '', qty: 1, desc: '' }) }}>Adicionar</button>
+            <div className="row wrap">
+              {form.img && <img className="item-thumb-preview" src={form.img} alt="Foto do novo item" />}
+              <ImageButton charId={char.id} label={form.img ? '📷 Trocar foto' : '📷 Foto do item (opcional)'} onUploaded={(src) => setForm((f) => ({ ...f, img: src }))} />
+              {form.img && <button className="btn small" onClick={() => setForm((f) => ({ ...f, img: '' }))}>Tirar foto</button>}
+            </div>
+            <button className="btn primary" onClick={() => { if (!form.name.trim()) return; writeItems([...items, { id: uid(), ...form, name: form.name.trim() }]); setForm({ name: '', qty: 1, desc: '', img: '' }) }}>Adicionar</button>
           </div>
         )}
       </Section>

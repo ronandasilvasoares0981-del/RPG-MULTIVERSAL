@@ -4,6 +4,35 @@ import { Empty, Section } from './ui'
 import { BARS, effectiveBars } from './bars'
 import { BarMeter } from './BarUI'
 import StatsBlock from './StatsBlock'
+import IdMini from './IdMini'
+import { NPC_TYPES } from './lib'
+
+/** Cartões dos membros aceitos da party (com rank de guilda). */
+function PartyCards({ partyId, sig }) {
+  const [rows, setRows] = useState(null)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    let off = false
+    supabase.rpc('party_cards', { p_party: partyId }).then(({ data, error }) => {
+      if (off) return
+      if (error) { setErr(/party_cards/.test(error.message) ? 'Rode sql/migracao-party.sql no Supabase para ver os cartões da party.' : error.message); return }
+      setErr(''); setRows(data || [])
+    })
+    return () => { off = true }
+  }, [partyId, sig])
+  if (err) return <p className="notice small">{err}</p>
+  if (!rows) return <p className="muted small">Carregando cartões…</p>
+  if (!rows.length) return <p className="muted small">Nenhum membro aceito ainda.</p>
+  return (
+    <div className="party-cards">
+      {rows.map((r) => (
+        <IdMini key={r.character_id} id={r.character_id} name={r.name} card_title={r.card_title} race={r.race} klass={r.class}
+          player_name={r.player_name} place={r.place} photo_url={r.photo_url} guild={r.guild} guild_rank={r.guild_rank}
+          badge={r.is_npc ? <span className="badge">{NPC_TYPES.find(([k]) => k === r.npc_type)?.[1] || 'NPC'}</span> : null} />
+      ))}
+    </div>
+  )
+}
 
 /** Status e substatus de um membro da party (o banco só envia isso, não a ficha). */
 function MemberStatus({ partyId, characterId }) {
@@ -50,6 +79,8 @@ export default function Party({ profile, online }) {
   const [pick, setPick] = useState({})
   const [err, setErr] = useState('')
   const [open, setOpen] = useState({}) // membros com o status aberto
+  const [cardsOff, setCardsOff] = useState(() => { try { return JSON.parse(localStorage.getItem('rpgm:party-cards-off')) || {} } catch { return {} } })
+  const toggleCards = (id) => setCardsOff((s) => { const n = { ...s, [id]: !s[id] }; try { localStorage.setItem('rpgm:party-cards-off', JSON.stringify(n)) } catch { /* ignora */ } return n })
 
   const load = useCallback(async () => {
     if (!online) return
@@ -129,7 +160,13 @@ export default function Party({ profile, online }) {
         const options = invitable.filter((c) => !taken.has(c.id))
         return (
           <Section key={p.id} title={p.name}
-            right={canManage && <button className="btn small danger" onClick={() => confirm('Apagar a party?') && run(supabase.from('parties').delete().eq('id', p.id))}>Apagar</button>}>
+            right={<div className="row">
+              <button className="btn small" aria-pressed={!cardsOff[p.id]} onClick={() => toggleCards(p.id)}>{cardsOff[p.id] ? '🪪 Ver cartões' : '🪪 Esconder cartões'}</button>
+              {canManage && <button className="btn small danger" onClick={() => confirm('Apagar a party?') && run(supabase.from('parties').delete().eq('id', p.id))}>Apagar</button>}
+            </div>}>
+            {!cardsOff[p.id] && ms.some((m) => m.status === 'aceito') && (
+              <PartyCards partyId={p.id} sig={ms.filter((m) => m.status === 'aceito').map((m) => m.character_id).join()} />
+            )}
             {ms.length === 0 && <Empty>Sem membros.</Empty>}
             {ms.map((m) => (
               <div key={m.id} className="party-member">

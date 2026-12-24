@@ -5,7 +5,7 @@ import { BarMeter } from '../BarUI'
 import { iconKey } from '../fxcatalog'
 import AttrTiles from '../AttrTiles'
 import { CoinBadge, coinsText } from '../CoinBar'
-import { barcode } from './CartaoTab'
+import IdMini from '../IdMini'
 import { Fx } from '../ui'
 import XpBar from '../XpBar'
 import { classText, subclassesOf } from '../lib'
@@ -16,7 +16,6 @@ export default function GeralTab({ ctx }) {
   const m = char.master_data || {}
   const adj = d.photoAdjust || []
   const ebars = effectiveBars(char.bars || {}, effects)
-  const code = useMemo(() => barcode(char.id), [char.id])
 
   const setPhoto = (i) => ({ src, adj: a }) => {
     if (i === 0) setCol('photo_url', src || null)
@@ -87,22 +86,9 @@ export default function GeralTab({ ctx }) {
         </div>
         <div className="panel stack tight">
           <h3>Cartão</h3>
-          <div className="idmini" role="button" tabIndex={0} onClick={() => goto('cartao')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goto('cartao') } }} aria-label="Abrir o cartão do personagem">
-            <div className="idmini-banner">{d.card_title || 'RPG Multiversal'}</div>
-            <div className="idmini-body">
-              <div className="idmini-photo">
-                {char.photo_url ? <img src={char.photo_url} alt="" /> : <span aria-hidden="true">🛡</span>}
-              </div>
-              <div className="idmini-info">
-                <strong>{d.name || 'Sem nome'}</strong>
-                <span className="idmini-rank">{[d.race, d.class].filter(Boolean).join(' · ') || '—'}</span>
-                <small>Player: {d.player_name || '—'}</small>
-                <small>Local: {d.place || '—'}</small>
-                <small>Moedas: {coinsText(char.coins)}</small>
-              </div>
-            </div>
-            <div className="barcode">{code.map((w, i) => <i key={i} style={{ width: w * 2 }} />)}</div>
-          </div>
+          <IdMini id={char.id} name={d.name} card_title={d.card_title} race={d.race} klass={d.class} player_name={d.player_name} place={d.place}
+            photo_url={char.photo_url} guild={char.master_data?.guild} guild_rank={char.master_data?.guild_rank}
+            extra={<small>Moedas: {coinsText(char.coins)}</small>} onOpen={() => goto('cartao')} />
           <small className="muted">Toque no cartão para exportar PNG/PDF.</small>
         </div>
       </div>
