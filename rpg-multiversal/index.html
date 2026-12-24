@@ -7,9 +7,39 @@
     <link rel="icon" href="/icon-192.png" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <title>RPG Multiversal</title>
+    <style>
+      html, body { margin: 0; background: #130d14; color: #e9dfc8; font-family: Georgia, serif; }
+      #boot { min-height: 100vh; display: grid; place-items: center; padding: 24px; box-sizing: border-box; text-align: center; }
+      #boot .box { max-width: 420px; display: grid; gap: 12px; }
+      #boot button { padding: 10px 16px; border-radius: 10px; border: 1px solid #d9a441; background: #d9a441; color: #1a1119; font: inherit; font-weight: 700; cursor: pointer; }
+      #boot small { color: #a89a86; }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div id="boot"><div class="box"><strong>⚔ RPG Multiversal</strong><small>Carregando…</small></div></div></div>
+    <script>
+      // Se o site não abrir (arquivo antigo no cache, internet ruim…), mostra um aviso com conserto em vez de tela branca.
+      (function () {
+        function fix() {
+          var p = [];
+          try { if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) p.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister() })) })) } catch (e) {}
+          try { if (window.caches) p.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k) })) })) } catch (e) {}
+          Promise.all(p).catch(function () {}).then(function () { location.reload() })
+        }
+        function show(why) {
+          if (window.__rpgmMounted) return
+          var root = document.getElementById('root')
+          root.innerHTML = '<div id="boot"><div class="box"><strong>⚔ RPG Multiversal</strong><span>O site não carregou.</span><small>' + why + '</small><button type="button" id="boot-fix">Recarregar e limpar o cache do app</button><small>Isso não apaga fichas: elas ficam salvas no servidor.</small></div></div>'
+          document.getElementById('boot-fix').onclick = fix
+        }
+        window.__rpgmBootFix = fix
+        window.__rpgmBoot = setTimeout(function () { show('Demorou demais para abrir.') }, 12000)
+        window.addEventListener('error', function (e) {
+          var t = e && e.target
+          if (t && (t.tagName === 'SCRIPT' || (t.tagName === 'LINK' && /stylesheet|modulepreload/.test(t.rel)))) show('Um arquivo do site não foi encontrado (versão antiga guardada no aparelho).')
+        }, true)
+      })()
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

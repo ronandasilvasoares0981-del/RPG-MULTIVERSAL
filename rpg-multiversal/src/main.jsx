@@ -72,6 +72,10 @@ class Guard extends React.Component {
 setTimeout(() => { try { sessionStorage.removeItem('rpgm:reloaded') } catch { /* ignora */ } }, 10000)
 // versões antigas guardavam o mapa para sempre (cache "atlas"): limpa para baixar o mapa novo
 try { caches?.delete?.('atlas') } catch { /* ignora */ }
+// o site abriu: cancela o aviso de "não carregou" do index.html
+window.__rpgmMounted = true
+clearTimeout(window.__rpgmBoot)
+
 createRoot(document.getElementById('root')).render(
   <>
     <div className="bg-layer" aria-hidden="true" />

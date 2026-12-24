@@ -25,15 +25,20 @@ export default defineConfig({
         ]
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,png,jpg,svg,webp}'],
+        // o index.html NÃO fica no cache fixo: com internet vem sempre o da versão publicada
+        // (evita a "tela branca" de um index antigo apontando para arquivos que não existem mais)
+        globPatterns: ['**/*.{js,css,png,jpg,svg,webp}'],
+        cleanupOutdatedCaches: true,
         globIgnores: ['atlas/**'], // 4,7 MB de mapas: só baixam quando alguém abre o Mapa
         runtimeCaching: [
+          // páginas: sempre tenta a internet primeiro; sem internet, usa a última guardada
+          { urlPattern: ({ request }) => request.mode === 'navigate', handler: 'NetworkFirst', options: { cacheName: 'pages', networkTimeoutSeconds: 4, expiration: { maxEntries: 5 } } },
           // dados do mapa: sempre pega a versão nova quando há internet (sem internet, usa a guardada)
           { urlPattern: ({ url }) => url.pathname === '/atlas/atlas.json', handler: 'NetworkFirst', options: { cacheName: 'atlas-data', networkTimeoutSeconds: 5 } },
           // imagens: guardadas; o "?v=" no endereço muda quando um mapa é trocado
           { urlPattern: ({ url }) => url.pathname.startsWith('/atlas/') && url.pathname !== '/atlas/atlas.json', handler: 'CacheFirst', options: { cacheName: 'atlas-img', expiration: { maxEntries: 40 } } }
         ],
-        navigateFallback: 'index.html',
+        navigateFallback: null,
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024
       }
     })
