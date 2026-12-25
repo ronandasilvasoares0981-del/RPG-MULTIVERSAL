@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { supabase } from '../supabase'
-import { RANKS, SKILL_TYPES, TYPED_KINDS, classPools, rankClass, skillType, skillTypeName, uid } from '../lib'
-import { Empty, Modal, NumInput, Section } from '../ui'
+import { RANKS, SKILL_TYPES, TYPED_KINDS, rankClass, skillType, skillTypeName, uid } from '../lib'
+import { Empty, Modal, Section } from '../ui'
 
 // as três categorias da tela "Escolha seu caminho" (a ordem é a das cartas)
 const PATHS = [
@@ -61,10 +61,7 @@ function SkillFilter({ kind, items, q, setQ, ranks, setRanks, types, setTypes, s
 
 export const RankBadge = ({ rank }) => <span className={rankClass(rank || 'F')} title={`Rank ${rank || 'F'}`}>{rank || 'F'}</span>
 
-function SkillForm({ kind, value, onChange, master, pools, isNew }) {
-  const pool = pools.find((x) => x.key === value.pts_from)
-  const pts = Math.max(0, Number(value.pts) || 0)
-  const free = pool ? pool.free - (isNew ? pts : 0) : 0 // skill já colocada já está na conta
+function SkillForm({ kind, value, onChange, master }) {
   const set = (k, v) => onChange({ ...value, [k]: v })
   return (
     <div className="stack tight">
@@ -88,19 +85,7 @@ function SkillForm({ kind, value, onChange, master, pools, isNew }) {
             </select>
           </label>
         )}
-        <label className="inline">Pontos de
-          <select value={pool ? pool.key : ''} onChange={(e) => onChange({ ...value, pts_from: e.target.value, pts: e.target.value ? pts || 1 : 0 })} style={{ width: 200 }}>
-            <option value="">Nenhuma classe</option>
-            {pools.map((x) => <option key={x.key} value={x.key}>{x.name} ({x.free} {Math.abs(x.free) === 1 ? 'livre' : 'livres'})</option>)}
-          </select>
-        </label>
-        {pool && (
-          <label className="inline">Gasta
-            <NumInput value={pts} onCommit={(n) => set('pts', Math.max(0, n))} aria-label="Pontos gastos nesta skill" />
-          </label>
-        )}
       </div>
-      {pool && free < 0 && <p className="notice small">Passou {-free} {free === -1 ? 'ponto' : 'pontos'} do que {pool.name} tem.</p>}
     </div>
   )
 }
@@ -108,7 +93,6 @@ function SkillForm({ kind, value, onChange, master, pools, isNew }) {
 function SkillList({ ctx, kind }) {
   const { char, setCol, canEdit, master, reload } = ctx
   const items = char.skills?.[kind] || []
-  const pools = classPools(char.data, char.master_data, char.skills)
   const evos = (char.master_data?.evolutions || []).filter((e) => (Number(e.qty) || 1) > 0)
   const [form, setForm] = useState(blank)
   const [editing, setEditing] = useState(null)
@@ -156,7 +140,7 @@ function SkillList({ ctx, kind }) {
           <div key={s.id} className="skill">
             {editing === s.id ? (
               <>
-                <div className="grow"><SkillForm kind={kind} master={master} pools={pools} value={s} onChange={(v) => write(items.map((x) => (x.id === s.id ? v : x)))} /></div>
+                <div className="grow"><SkillForm kind={kind} master={master} value={s} onChange={(v) => write(items.map((x) => (x.id === s.id ? v : x)))} /></div>
                 <button className="btn small" onClick={() => setEditing(null)}>Pronto</button>
               </>
             ) : (
@@ -168,7 +152,6 @@ function SkillList({ ctx, kind }) {
                     {s.cost && <span>⚡ {s.cost}</span>}
                     {s.damage && <span>⚔ {s.damage}</span>}
                     {s.range && <span>🎯 {s.range}</span>}
-                    {Number(s.pts) > 0 && pools.some((x) => x.key === s.pts_from) && <span>🎓 {s.pts} {Number(s.pts) === 1 ? 'ponto' : 'pontos'} de {pools.find((x) => x.key === s.pts_from).name}</span>}
                   </div>
                   {s.description && <p className="small pre">{s.description}</p>}
                 </div>
@@ -191,7 +174,7 @@ function SkillList({ ctx, kind }) {
       {canAdd && (
         <div className="add-form">
           <h4>Adicionar</h4>
-          <SkillForm kind={kind} master={master} pools={pools} isNew value={form} onChange={setForm} />
+          <SkillForm kind={kind} master={master} value={form} onChange={setForm} />
           <button className="btn primary" onClick={add}>Adicionar</button>
         </div>
       )}

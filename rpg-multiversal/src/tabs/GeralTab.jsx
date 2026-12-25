@@ -8,7 +8,7 @@ import IdMini from '../IdMini'
 import LoreNote from '../LoreNote'
 import { Fx } from '../ui'
 import XpBar from '../XpBar'
-import { classPools, classText, isElement, subclassesOf } from '../lib'
+import { classText, isElement, subclassesOf } from '../lib'
 
 export default function GeralTab({ ctx }) {
   const { char, setCol, canEdit, master, effects, goto } = ctx
@@ -25,9 +25,6 @@ export default function GeralTab({ ctx }) {
       return { ...cur, photoAdjust, ...(i === 1 ? { photo2: src } : {}) }
     })
   }
-
-  const pools = classPools(d, m, char.skills)
-  const pts = (key) => { const x = pools.find((q) => q.key === key); return x && (x.total || x.spent) ? <span className={'pts-tag' + (x.free < 0 ? ' over' : '')} title={`Pontos livres de ${x.name}`}> · 🎓 {x.free.toLocaleString('pt-BR')}</span> : null }
 
   const counters = [
     ['magias', 'Magias', 'm-skills', (char.skills?.magias || []).length, 'skills:magias'],
@@ -46,8 +43,8 @@ export default function GeralTab({ ctx }) {
           <PhotoBox src={d.photo2} adj={adj[1]} canEdit={canEdit} charId={char.id} label="Foto 2" onChange={setPhoto(1)} />
         </div>
         <div className="hero-info">
-          <span className="badge">Nv {m.level ?? 1} · Classe {m.class_level ?? 1}{pts('main')}</span>{' '}
-          {subclassesOf(d, m).filter((s) => !isElement(s.name)).map((s) => <span key={s.id} className="badge">{s.name || 'Subclasse'} · Nv {s.level ?? 0}{s.rank ? ` · ${s.rank}` : ''}{pts(s.id)}</span>)}{' '}
+          <span className="badge">Nv {m.level ?? 1} · Classe {m.class_level ?? 1}</span>{' '}
+          {subclassesOf(d, m).filter((s) => !isElement(s.name)).map((s) => <span key={s.id} className="badge">{s.name || 'Subclasse'} · Nv {s.level ?? 0}{s.rank ? ` · ${s.rank}` : ''}</span>)}{' '}
           <CoinBadge coins={char.coins} />
           {m.guild_rank && <span className={`guild-badge g-${m.guild_rank.toLowerCase()}`} title={m.guild || 'Rank de guilda'}>Guilda · Rank {m.guild_rank}</span>}
           {subclassesOf(d, m).some((s) => isElement(s.name)) && (

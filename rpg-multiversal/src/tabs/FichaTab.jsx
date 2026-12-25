@@ -1,13 +1,12 @@
 import { useState } from 'react'
 import { supabase } from '../supabase'
-import { ATTR_GROUPS, GUILD_RANKS, RANKS, classPools, isElement, rankClass, resizeImage, subclassesOf, uid } from '../lib'
+import { ATTR_GROUPS, GUILD_RANKS, RANKS, isElement, rankClass, resizeImage, subclassesOf, uid } from '../lib'
 import { Field, Num, Section } from '../ui'
 import AttrTiles from '../AttrTiles'
 import XpBar from '../XpBar'
-import ClassPoints from '../ClassPoints'
 
 /** Subclasses: só o mestre adiciona, renomeia, muda o level e remove. */
-function Subclasses({ d, m, master, setCol, pools }) {
+function Subclasses({ d, m, master, setCol }) {
   const list = subclassesOf(d, m)
   const save = (next) => {
     setCol('master_data', (cur) => { const c = { ...(cur || {}), subclasses: next }; delete c.subclass_level; return c })
@@ -15,19 +14,19 @@ function Subclasses({ d, m, master, setCol, pools }) {
   }
   const upd = (id, patch) => save(list.map((s) => (s.id === id ? { ...s, ...patch } : s)))
   const firstEl = list.findIndex((s) => isElement(s.name))
-  const head = (title, note, add, name) => (
+  const head = (title, add, name) => (
     <div key={title} className="subclass-head">
-      <span className="field-title">{title} <em title="Só o mestre edita">🔒</em> <small className="muted">{note}</small></span>
+      <span className="field-title">{title} <em title="Só o mestre edita">🔒</em></span>
       {master && <button type="button" className="btn small primary" onClick={() => save([...list, { id: uid(), name, level: 1 }])}>{add}</button>}
     </div>
   )
   return (
     <div className="subclasses">
       {/* tudo no mesmo nível: ao digitar "Elemento" a linha muda de grupo sem perder o cursor */}
-      {head('Subclasses', 'Dão 1 ponto por level', '+ Subclasse', '')}
+      {head('Subclasses', '+ Subclasse', '')}
       {list.every((s) => isElement(s.name)) && <p className="muted small">Nenhuma subclasse.</p>}
       {list.flatMap((s, i) => [
-        i === firstEl && head('Elementos', 'Não dão pontos', '+ Elemento', 'Elemento '),
+        i === firstEl && head('Elementos', '+ Elemento', 'Elemento '),
         <div key={s.id} className="subclass-row">
           {master
             ? <input value={s.name} onChange={(e) => upd(s.id, { name: e.target.value })} placeholder={`Subclasse ${i + 1} (ex.: Cavaleiro Rúnico)`} aria-label={`Nome da subclasse ${i + 1}`} />
@@ -40,10 +39,9 @@ function Subclasses({ d, m, master, setCol, pools }) {
                 </select></label>
             : s.rank ? <span className={rankClass(s.rank)} title={`Rank ${s.rank}`}>{s.rank}</span> : <span />}
           {master && <button type="button" className="btn small danger" onClick={() => { if (confirm(`Remover a subclasse "${s.name || i + 1}"?`)) save(list.filter((x) => x.id !== s.id)) }} aria-label={`Remover subclasse ${s.name}`}>✕</button>}
-          <ClassPoints pool={pools.find((x) => x.key === s.id)} master={master} onBonus={(v) => upd(s.id, { pts_bonus: v })} />
         </div>
       ])}
-      {firstEl < 0 && master && head('Elementos', 'Não dão pontos', '+ Elemento', 'Elemento ')}
+      {firstEl < 0 && master && head('Elementos', '+ Elemento', 'Elemento ')}
     </div>
   )
 }
@@ -53,7 +51,6 @@ export default function FichaTab({ ctx }) {
   const d = char.data || {}
   const m = char.master_data || {}
   const attrs = d.attrs || {}
-  const pools = classPools(d, m, char.skills)
   const [upErr, setUpErr] = useState('')
 
   const setD = (k, v) => setCol('data', (cur) => ({ ...cur, [k]: v }))
@@ -103,10 +100,8 @@ export default function FichaTab({ ctx }) {
         <div className="grid three levels">
           <Num label="Level" value={m.level} onChange={(v) => setM('level', v)} locked={!master} lockNote />
           <Num label="Level da Classe" value={m.class_level} onChange={(v) => setM('class_level', v)} locked={!master} lockNote />
-          <div className="field"><span>Pontos de {pools[0].name}</span><ClassPoints pool={pools[0]} master={master} onBonus={(v) => setM('class_points_bonus', v)} /></div>
         </div>
-        <Subclasses d={d} m={m} master={master} setCol={setCol} pools={pools} />
-        <p className="muted small">Cada level de classe ou subclasse dá 1 ponto. Subclasses com “Elemento” no nome não dão pontos. Os gastos são os pontos marcados em cada magia, passiva e estilo.</p>
+        <Subclasses d={d} m={m} master={master} setCol={setCol} />
         <div className="grid two">
           <Num label="XP atual" value={m.xp} onChange={(v) => setM('xp', Math.max(0, v))} locked={!master} lockNote />
           <Num label="XP para o próximo level" value={m.xp_next} onChange={(v) => setM('xp_next', Math.max(0, v))} locked={!master} lockNote />
