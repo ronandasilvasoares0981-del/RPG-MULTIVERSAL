@@ -168,7 +168,8 @@ export function parseImport(text) {
 // ---------- classe / subclasse e XP ----------
 /** Subclasses (master_data.subclasses). Fichas antigas: usa data.subclass + master_data.subclass_level. */
 export const subclassesOf = (d, m) => {
-  if (Array.isArray(m?.subclasses)) return m.subclasses
+  // subclasses primeiro, elementos depois (a ordem dentro de cada grupo não muda)
+  if (Array.isArray(m?.subclasses)) return [...m.subclasses.filter((s) => !isElement(s.name)), ...m.subclasses.filter((s) => isElement(s.name))]
   if (d?.subclass || m?.subclass_level) return [{ id: 'antiga', name: d?.subclass || '', level: Number(m?.subclass_level) || 0 }]
   return []
 }

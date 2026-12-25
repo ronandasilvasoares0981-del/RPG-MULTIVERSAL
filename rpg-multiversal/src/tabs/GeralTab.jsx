@@ -8,7 +8,7 @@ import IdMini from '../IdMini'
 import LoreNote from '../LoreNote'
 import { Fx } from '../ui'
 import XpBar from '../XpBar'
-import { classPools, classText, subclassesOf } from '../lib'
+import { classPools, classText, isElement, subclassesOf } from '../lib'
 
 export default function GeralTab({ ctx }) {
   const { char, setCol, canEdit, master, effects, goto } = ctx
@@ -47,9 +47,15 @@ export default function GeralTab({ ctx }) {
         </div>
         <div className="hero-info">
           <span className="badge">Nv {m.level ?? 1} · Classe {m.class_level ?? 1}{pts('main')}</span>{' '}
-          {subclassesOf(d, m).map((s) => <span key={s.id} className="badge">{s.name || 'Subclasse'} · Nv {s.level ?? 0}{s.rank ? ` · ${s.rank}` : ''}{pts(s.id)}</span>)}{' '}
+          {subclassesOf(d, m).filter((s) => !isElement(s.name)).map((s) => <span key={s.id} className="badge">{s.name || 'Subclasse'} · Nv {s.level ?? 0}{s.rank ? ` · ${s.rank}` : ''}{pts(s.id)}</span>)}{' '}
           <CoinBadge coins={char.coins} />
           {m.guild_rank && <span className={`guild-badge g-${m.guild_rank.toLowerCase()}`} title={m.guild || 'Rank de guilda'}>Guilda · Rank {m.guild_rank}</span>}
+          {subclassesOf(d, m).some((s) => isElement(s.name)) && (
+            <div className="element-badges">
+              <small className="muted">Elementos</small>
+              {subclassesOf(d, m).filter((s) => isElement(s.name)).map((s) => <span key={s.id} className="badge">{s.name.replace(/^\s*elemento\s+(?=\S)/i, '')} · Nv {s.level ?? 0}{s.rank ? ` · ${s.rank}` : ''}</span>)}
+            </div>
+          )}
           <h2>{d.name || 'Sem nome'}</h2>
           <p className="muted">{[d.race, classText(d, m), d.place].filter(Boolean).join(' · ') || 'Preencha a aba Ficha'}</p>
           <XpBar m={m} compact />

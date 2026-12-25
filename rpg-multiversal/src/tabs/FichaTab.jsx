@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../supabase'
-import { ATTR_GROUPS, GUILD_RANKS, RANKS, classPools, rankClass, resizeImage, subclassesOf, uid } from '../lib'
+import { ATTR_GROUPS, GUILD_RANKS, RANKS, classPools, isElement, rankClass, resizeImage, subclassesOf, uid } from '../lib'
 import { Field, Num, Section } from '../ui'
 import AttrTiles from '../AttrTiles'
 import XpBar from '../XpBar'
@@ -14,14 +14,20 @@ function Subclasses({ d, m, master, setCol, pools }) {
     if (d.subclass) setCol('data', (cur) => ({ ...cur, subclass: '' })) // migra a subclasse antiga para a lista
   }
   const upd = (id, patch) => save(list.map((s) => (s.id === id ? { ...s, ...patch } : s)))
+  const firstEl = list.findIndex((s) => isElement(s.name))
+  const head = (title, note, add, name) => (
+    <div key={title} className="subclass-head">
+      <span className="field-title">{title} <em title="Só o mestre edita">🔒</em> <small className="muted">{note}</small></span>
+      {master && <button type="button" className="btn small primary" onClick={() => save([...list, { id: uid(), name, level: 1 }])}>{add}</button>}
+    </div>
+  )
   return (
     <div className="subclasses">
-      <div className="row" style={{ justifyContent: 'space-between' }}>
-        <span className="field-title">Subclasses <em title="Só o mestre edita">🔒</em></span>
-        {master && <button type="button" className="btn small primary" onClick={() => save([...list, { id: uid(), name: '', level: 1 }])}>+ Subclasse</button>}
-      </div>
-      {list.length === 0 && <p className="muted small">Nenhuma subclasse.</p>}
-      {list.map((s, i) => (
+      {/* tudo no mesmo nível: ao digitar "Elemento" a linha muda de grupo sem perder o cursor */}
+      {head('Subclasses', 'Dão 1 ponto por level', '+ Subclasse', '')}
+      {list.every((s) => isElement(s.name)) && <p className="muted small">Nenhuma subclasse.</p>}
+      {list.flatMap((s, i) => [
+        i === firstEl && head('Elementos', 'Não dão pontos', '+ Elemento', 'Elemento '),
         <div key={s.id} className="subclass-row">
           {master
             ? <input value={s.name} onChange={(e) => upd(s.id, { name: e.target.value })} placeholder={`Subclasse ${i + 1} (ex.: Cavaleiro Rúnico)`} aria-label={`Nome da subclasse ${i + 1}`} />
@@ -36,7 +42,8 @@ function Subclasses({ d, m, master, setCol, pools }) {
           {master && <button type="button" className="btn small danger" onClick={() => { if (confirm(`Remover a subclasse "${s.name || i + 1}"?`)) save(list.filter((x) => x.id !== s.id)) }} aria-label={`Remover subclasse ${s.name}`}>✕</button>}
           <ClassPoints pool={pools.find((x) => x.key === s.id)} master={master} onBonus={(v) => upd(s.id, { pts_bonus: v })} />
         </div>
-      ))}
+      ])}
+      {firstEl < 0 && master && head('Elementos', 'Não dão pontos', '+ Elemento', 'Elemento ')}
     </div>
   )
 }
