@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Viewport from './Viewport'
-import { buildGraph, duration, route } from './route'
+import { buildGraph, duration, gatesOf, modeIcon, route, stagesOf } from './route'
 import { supabase } from '../supabase'
 import { MarkerInfo, MarkerLayer, MarkerTools, useMarkers } from './Markers'
 import Interior from './Interior'
@@ -36,25 +36,73 @@ const RISK = ['', 'Baixo', 'Moderado', 'Alto', 'Severo', 'Extremo']
 const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
 let cache = null
-const loadAtlas = () => (cache ||= fetch('/atlas/atlas.json?v=3', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error('Não consegui carregar o atlas'); return r.json() }).catch((e) => { cache = null; throw e }))
+const loadAtlas = () => (cache ||= fetch('/atlas/atlas.json?v=4', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error('Não consegui carregar o atlas'); return r.json() }).catch((e) => { cache = null; throw e }))
 
 export const goAtlas = (world, node) => { location.hash = `#/mapa/${world}${node ? `/${node}` : ''}` }
 
-function Layers({ data, g, world, ratio, layers, sel, deep, path }) {
+function Layers({ data, g, world, ratio, layers, path, gates }) {
   const pts = useMemo(() => {
     const inWorld = new Set(data.nodes.filter((n) => n.world === world).map((n) => n.id))
     const seg = (edges) => edges.filter(([a, b]) => inWorld.has(a) && inWorld.has(b)).map(([a, b]) => [g.byId.get(a), g.byId.get(b)])
-    return { rail: seg(data.rail), sea: seg(data.sea) }
+    return { rail: seg(data.rail), sea: seg(data.sea), road: seg(data.road || []) }
   }, [data, g, world])
-  const onPath = new Set(path.map((l) => `${l.a}|${l.b}`))
-  const hot = (a, b) => onPath.has(`${a.id}|${b.id}`) || onPath.has(`${b.id}|${a.id}`)
+  // trechos da rota dentro deste mapa, no sentido da viagem
+  const hot = path.map((l) => [g.byId.get(l.a), g.byId.get(l.b)]).filter(([a, b]) => a.world === world && b.world === world)
+  // trilho que sai do mapa: da estação até a placa de passagem
+  const outs = gates.filter((q) => q.track).map((q) => {
+    const n = g.byId.get(q.from)
+    const at = { id: q.key, x: q.x, y: q.y }
+    const leg = path.find((l) => (l.a === q.from && l.b === q.to) || (l.b === q.from && l.a === q.to))
+    return { q, n, at, leg }
+  })
   const line = (a, b, cls) => <line key={`${a.id}${b.id}${cls}`} className={cls} x1={a.x * 5 * ratio} y1={a.y * 5} x2={b.x * 5 * ratio} y2={b.y * 5} vectorEffect="non-scaling-stroke" />
   return (
     <svg className="atlas-lines" viewBox={`0 0 ${500 * ratio} 500`} preserveAspectRatio="none" aria-hidden="true">
+      {layers.rail && [...pts.rail, ...outs.map((o) => [o.n, o.at])].map(([a, b]) => line(a, b, 'rail-bg'))}
       {layers.rail && pts.rail.map(([a, b]) => line(a, b, 'rail'))}
+      {layers.rail && outs.map((o) => line(o.n, o.at, 'rail'))}
+      {layers.rail && pts.road.map(([a, b]) => line(a, b, 'road'))}
       {layers.sea && pts.sea.map(([a, b]) => line(a, b, 'sea'))}
-      {[...pts.rail, ...pts.sea].filter(([a, b]) => hot(a, b)).map(([a, b]) => line(a, b, 'hot'))}
+      {hot.map(([a, b]) => line(a, b, 'hot-bg'))}
+      {hot.map(([a, b]) => line(a, b, 'hot'))}
+      {outs.filter((o) => o.leg).map((o) => { const [a, b] = o.leg.a === o.q.from ? [o.n, o.at] : [o.at, o.n]; return [line(a, b, 'hot-bg'), line(a, b, 'hot')] })}
     </svg>
+  )
+}
+
+/** Placas de passagem: de onde o trilho (ou portal, ou barco) leva a outro mapa. Tocar abre o outro mapa. */
+function Gates({ data, g, gates, fog, path, compact, onGo }) {
+  return gates.map((q) => {
+    const dest = g.byId.get(q.to)
+    const world = data.worlds.find((w) => w.id === dest.world)
+    const leg = path.find((l) => (l.a === q.from && l.b === q.to) || (l.b === q.from && l.a === q.to))
+    const hidden = fog(dest) === 'hide'
+    const text = `${q.mode} para ${world.name}${hidden ? '' : ` · ${dest.name}`}`
+    return (
+      <button key={q.key} type="button" className={'gate' + (leg ? ' on' : '') + (q.track ? ' end' : '')} style={{ left: `${q.x}%`, top: `${q.y}%`, '--slot': q.slot }} onClick={() => onGo(q, leg)} title={text} aria-label={text}>
+        <span>{modeIcon(q.mode)}{(!compact || leg) && <b>{world.name}</b>}{leg && leg.b === q.from ? ' ◂' : ' ▸'}</span>
+      </button>
+    )
+  })
+}
+
+/** Passo a passo da rota por mapa, logo embaixo do mapa. */
+function RouteNav({ data, name, stages, stage, onStage, onClear }) {
+  if (!stages.length) return null
+  const wn = (s) => data.worlds.find((w) => w.id === s.world).name
+  const s = stages[stage]
+  const i = s ? stage : -1
+  return (
+    <div className="route-nav" role="group" aria-label="Percurso por mapa">
+      <button type="button" className="btn small" disabled={i <= 0} onClick={() => onStage(i - 1)} aria-label="Mapa anterior do percurso">◀</button>
+      <div className="route-now" aria-live="polite">
+        {s ? <><b>{stages.length > 1 ? `Mapa ${i + 1} de ${stages.length} · ` : ''}{wn(s)}</b>
+          <small>{name(s.pts[0])}{s.pts.length > 1 ? ` → ${name(s.pts[s.pts.length - 1])}` : ''}{s.exit ? ` · depois ${modeIcon(s.exit.mode)} ${wn(stages[i + 1])}` : ''}</small></>
+          : <><b>Rota traçada</b><small>Este mapa não faz parte do percurso.</small></>}
+      </div>
+      {i + 1 < stages.length && <button type="button" className="btn small primary" onClick={() => onStage(i + 1)}>{i < 0 ? 'Ver percurso' : wn(stages[i + 1])} ▶</button>}
+      <button type="button" className="btn small" onClick={onClear} aria-label="Limpar rota">✕</button>
+    </div>
   )
 }
 
@@ -186,7 +234,7 @@ function Info({ data, g, node, onPick, onFrom, onTo, onInterior, fog, master, c,
   )
 }
 
-function Planner({ data, g, fog, a, b, setA, setB, boats, setBoats, result }) {
+function Planner({ data, g, fog, a, b, setA, setB, boats, setBoats, result, stages, stage, onStage, name }) {
   const opts = data.worlds.map((w) => (
     <optgroup key={w.id} label={w.name}>
       {data.nodes.filter((n) => n.world === w.id && fog(n) !== 'hide').sort((x, y) => x.name.localeCompare(y.name, 'pt')).map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
@@ -203,16 +251,25 @@ function Planner({ data, g, fog, a, b, setA, setB, boats, setBoats, result }) {
       <label className="inline"><input type="checkbox" checked={boats} onChange={(e) => setBoats(e.target.checked)} style={{ width: 'auto' }} /> Usar barco entre portos</label>
       {a && b && (a === b ? <p className="muted">Você já está no destino.</p> : result === null ? <p className="notice">Não há caminho entre esses dois lugares.</p> : result && (
         <div className="route-out" aria-live="polite">
-          <strong>{result.km} km · {duration(result.min)}</strong>
-          <ol>
-            {result.legs.map((l, i) => (
-              <li key={i}>
-                <span className="chip">{l.mode}</span>{' '}
-                {l.local ? l.text : `${g.byId.get(l.a).name} → ${g.byId.get(l.b).name}`}
-                {!l.local && <small className="muted"> · {l.km} km · {duration(l.min)}</small>}
-              </li>
-            ))}
-          </ol>
+          <strong>{result.km.toLocaleString('pt-BR')} km · {duration(result.min)}</strong>
+          {result.forced && <p className="muted small">⛵ Só dá para chegar de barco, então incluí o barco.</p>}
+          {stages.map((s, i) => (
+            <div key={i} className={'route-stage' + (i === stage ? ' on' : '')}>
+              <button type="button" className="route-stage-head" onClick={() => onStage(i)}>
+                <b>{i + 1}. {data.worlds.find((w) => w.id === s.world).name}</b><span>ver no mapa ▸</span>
+              </button>
+              <ol>
+                {[...s.legs, ...(s.exit ? [s.exit] : [])].map((l, j) => (
+                  <li key={j}>
+                    <span className="chip">{l.local ? '🚶' : modeIcon(l.mode)} {l.mode}</span>{' '}
+                    {name(l.a)} → {name(l.b)}
+                    {!l.local && <small className="muted"> · {l.km} km · {duration(l.min)}</small>}
+                  </li>
+                ))}
+                {!s.legs.length && !s.exit && <li className="muted">Chegada: {name(s.pts[0])}</li>}
+              </ol>
+            </div>
+          ))}
         </div>
       ))}
     </div>
@@ -229,7 +286,12 @@ export default function AtlasPage({ world: worldParam, node: nodeParam, master =
   const [ra, setRa] = useState('')
   const [rb, setRb] = useState('')
   const [boats, setBoats] = useState(false)
-  const [ready, setReady] = useState(false)
+  const [ready, setReady] = useState(null)     // mundo cuja imagem já carregou
+  const [imgErr, setImgErr] = useState(0)      // falha ao baixar a imagem do mapa
+  const [stage, setStage] = useState(-1)       // parte do percurso em vista
+  const [stageTick, setStageTick] = useState(0)
+  const mapBox = useRef(null)
+  const tabs = useRef(null)
   const vp = useRef(null)
   const [tool, setTool] = useState(null)       // o que o mestre vai colocar
   const [mkSel, setMkSel] = useState(null)     // marcador aberto
@@ -248,15 +310,38 @@ export default function AtlasPage({ world: worldParam, node: nodeParam, master =
   const result = useMemo(() => (g && ra && rb && ra !== rb ? route(g, ra, rb, boats) : undefined), [g, ra, rb, boats])
   const path = useMemo(() => (result ? result.legs.filter((l) => !l.local) : []), [result])
 
-  // ao trocar de mundo/local: reinicia o zoom ou centraliza no local
+  const stages = useMemo(() => (g && result ? stagesOf(g, result, ra) : []), [g, result, ra])
+  const gates = useMemo(() => (g && world ? gatesOf(g, data, world) : []), [g, data, world])
+
+  const fitStage = (i) => { const s = stages[i]; vp.current?.fit([...s.pts.map((id) => g.byId.get(id)), ...gates.filter((q) => q.track && [s.enter, s.exit].some((l) => l && (l.a === q.from ? l.b === q.to : l.b === q.from && l.a === q.to)))]) }
+  /** Abre o mapa daquela parte do percurso e enquadra o caminho. */
+  const goStage = (i) => {
+    if (!stages[i]) return
+    setStage(i)
+    setStageTick((n) => n + 1)
+    goAtlas(stages[i].world)
+    // no celular o planejador fica embaixo: sobe até o mapa
+    const r = mapBox.current?.getBoundingClientRect()
+    if (r && (r.top < 0 || r.top > innerHeight * 0.5)) mapBox.current.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+  // rota nova: vai direto para o começo do percurso
+  useEffect(() => { if (stages.length) goStage(0); else setStage(-1) }, [stages]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ao trocar de mundo/local: mostra o percurso (se passar por aqui), o local escolhido ou o mapa inteiro
   useEffect(() => {
-    setReady(false)
+    setImgErr(0)
+    // a aba do mapa atual pode estar fora da tela: rola só a barra de abas
+    const tab = tabs.current?.querySelector('.on')
+    if (tab) tabs.current.scrollTo({ left: tab.offsetLeft - tabs.current.offsetLeft - (tabs.current.clientWidth - tab.offsetWidth) / 2, behavior: 'smooth' })
   }, [world])
   useEffect(() => {
-    if (!ready || !vp.current) return
-    if (node) vp.current.focus(node.x, node.y, node.kind === 'local' ? 2 : 2.8)
+    if (ready !== world || !vp.current) return
+    if (node) { vp.current.focus(node.x, node.y, node.kind === 'local' ? 2 : 2.8); return }
+    const i = stages[stage]?.world === world ? stage : stages.findIndex((s) => s.world === world)
+    if (stages.length && i !== stage) setStage(i)
+    if (i >= 0) fitStage(i)
     else vp.current.home()
-  }, [ready, world, node?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, world, node?.id, stageTick]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!full) return undefined
@@ -304,7 +389,13 @@ export default function AtlasPage({ world: worldParam, node: nodeParam, master =
   }
 
   const [view, setView] = useState({ k: 1, cw: 0 })
-  const obstacles = useMemo(() => (layers.marks ? mk.list.map((m) => (m.kind === 'player' ? { x: m.x, y: m.y, w: 44, h: 44, below: 26 } : { x: m.x, y: m.y, w: 30, h: 30, below: 22 })) : []), [mk.list, layers.marks])
+  const crowdedNow = data ? data.nodes.filter((n) => n.world === world && n.kind === 'local').length > 25 : false
+  const markObst = useMemo(() => (layers.marks ? mk.list.map((m) => (m.kind === 'player' ? { x: m.x, y: m.y, w: 44, h: 44, below: 26 } : { x: m.x, y: m.y, w: 30, h: 30, below: 22 })) : []), [mk.list, layers.marks])
+  const onRoute = (q) => path.some((l) => (l.a === q.from && l.b === q.to) || (l.b === q.from && l.a === q.to))
+  const shownGates = gates.filter((q) => (onRoute(q) || (q.sea ? layers.sea : layers.rail)) && !(g && camp.c.fog && !master && !camp.c.seen.includes(q.from)))
+  const compactGates = crowdedNow && !deep
+  const gateKey = shownGates.map((q) => q.key + onRoute(q)).join() + compactGates
+  const obstacles = useMemo(() => [...markObst, ...shownGates.map((q) => ({ x: q.x, y: q.y, dy: q.track ? 0 : -24 - q.slot * 24, w: compactGates && !onRoute(q) ? 44 : 40 + 7 * data.worlds.find((w) => w.id === g.byId.get(q.to).world).name.length, h: 22 }))], [markObst, gateKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const onZoom = useCallback((k, cw) => {
     setDeep((d) => (d === k >= 1.8 ? d : k >= 1.8))
     // recalcula a posição dos nomes quando o zoom ou o tamanho mudam
@@ -314,6 +405,8 @@ export default function AtlasPage({ world: worldParam, node: nodeParam, master =
   const stationOf = (n) => (n.kind === 'local' ? n.id : n.parent)
   // neblina: 'hide' para players em lugar não descoberto; o mestre vê tudo ('dim' = ainda não descoberto)
   const fog = (n) => (!camp.c.fog || camp.c.seen.includes(stationOf(n)) ? null : master ? 'dim' : 'hide')
+
+  const nameOf = (id) => { const n = g.byId.get(id); return fog(n) === 'hide' ? 'Território inexplorado' : n.name }
 
   const found = useMemo(() => {
     const s = norm(q.trim())
@@ -330,8 +423,13 @@ export default function AtlasPage({ world: worldParam, node: nodeParam, master =
 
   const w = data.worlds.find((x) => x.id === world)
   const ratio = w.ratio || 2
-  const crowded = data.nodes.filter((n) => n.world === world && n.kind === 'local').length > 25
+  const crowded = crowdedNow
   const pick = (n) => { setQ(''); goAtlas(n.world, n.id) }
+  const goGate = (q, leg) => {
+    if (leg) { const i = stages.findIndex((s) => s.world === world && (s.exit === leg || s.enter === leg)); if (i >= 0) { goStage(stages[i].exit === leg ? i + 1 : i - 1); return } }
+    const n = g.byId.get(q.to)
+    goAtlas(n.world, fog(n) === 'hide' ? '' : n.id)
+  }
   const toggle = (k) => setLayers((l) => ({ ...l, [k]: !l[k] }))
 
   return (
@@ -348,9 +446,9 @@ export default function AtlasPage({ world: worldParam, node: nodeParam, master =
             </ul>
           )}
         </div>
-        <div className="atlas-worlds" role="tablist" aria-label="Mundos">
+        <div ref={tabs} className="atlas-worlds" role="tablist" aria-label="Mundos">
           {data.worlds.map((x) => (
-            <button key={x.id} type="button" role="tab" aria-selected={x.id === world} className={x.id === world ? 'on' : ''}
+            <button key={x.id} type="button" role="tab" aria-selected={x.id === world} className={(x.id === world ? 'on' : '') + (stages.some((s) => s.world === x.id) ? ' in-route' : '')}
               onMouseEnter={() => { new Image().src = x.image }} onFocus={() => { new Image().src = x.image }} onClick={() => goAtlas(x.id)}>{x.name}</button>
           ))}
         </div>
@@ -363,13 +461,19 @@ export default function AtlasPage({ world: worldParam, node: nodeParam, master =
       </div>
 
       <div className={`atlas-main${ratio > 2 ? ' wide' : ''}`}>
-        <div className={`atlas-map${crowded && !deep ? ' crowded' : ''}`} style={{ '--ratio': ratio }}>
+        <div ref={mapBox} className={`atlas-map${crowded && !deep ? ' crowded' : ''}`} style={{ '--ratio': ratio }}>
           <Viewport key={world} ref={vp} ratio={ratio} onZoom={onZoom} className="atlas-vp">
-            <img src={w.image} alt={`Mapa ilustrado: ${w.name}`} width={Math.round(887 * ratio)} height="887" draggable="false" onLoad={() => setReady(true)} className="atlas-img" />
-            <Layers data={data} g={g} world={world} ratio={ratio} layers={layers} sel={node} deep={deep} path={path} />
+            <img key={imgErr} src={w.image + (imgErr > 1 ? `&r=${imgErr}` : '')} alt={`Mapa ilustrado: ${w.name}`} width={Math.round(887 * ratio)} height="887" draggable="false" onLoad={() => setReady(world)} onError={() => setImgErr((n) => (n % 2 ? n : n + 1))} className="atlas-img" />
+            <Layers data={data} g={g} world={world} ratio={ratio} layers={layers} path={path} gates={gates} />
+            <Gates data={data} g={g} gates={shownGates} fog={fog} path={path} compact={compactGates} onGo={goGate} />
             <Pins data={data} world={world} layers={layers} sel={node} onPick={pick} deep={deep} path={path} fog={fog} view={{ ...view, ratio }} obstacles={obstacles} />
             {layers.marks && <MarkerLayer list={mk.list} selId={mkSel} onSelect={(m) => { setMkSel(m.id); setMoving(false) }} placing={master && (!!tool || moving)} onPlace={place} />}
           </Viewport>
+          {ready !== world && (
+            <div className="atlas-loading" role="status">
+              {imgErr % 2 ? <><span>Não consegui carregar este mapa.</span><button type="button" className="btn small primary" onClick={() => setImgErr((n) => n + 1)}>Tentar de novo</button></> : <span>Carregando {w.name}…</span>}
+            </div>
+          )}
           <Compass />
           <div className="atlas-tools" role="group" aria-label="Controles do mapa">
             <button type="button" className="btn small" onClick={() => vp.current?.zoomBy(1.5)} aria-label="Aproximar">＋</button>
@@ -377,6 +481,7 @@ export default function AtlasPage({ world: worldParam, node: nodeParam, master =
             <button type="button" className="btn small" onClick={() => vp.current?.reset()} aria-label="Ver o mapa inteiro">⤢</button>
             <button type="button" className="btn small" onClick={() => setFull((f) => !f)} aria-label={full ? 'Sair da tela cheia' : 'Tela cheia'}>{full ? '✕' : '⛶'}</button>
           </div>
+          <RouteNav data={data} name={nameOf} stages={stages} stage={stage} onStage={goStage} onClear={() => { setRa(''); setRb('') }} />
           <div className="atlas-layers">
             {[['marks', 'Marcadores'], ['rail', 'Trilhos'], ['sea', 'Mar'], ['lords', 'Domínios'], ['risk', 'Risco']].map(([k, l]) => (
               <label key={k} className={layers[k] ? 'on' : ''}><input type="checkbox" checked={layers[k]} onChange={() => toggle(k)} />{l}</label>
@@ -395,7 +500,7 @@ export default function AtlasPage({ world: worldParam, node: nodeParam, master =
           )}
           {master && <MarkerTools tool={tool} setTool={(t) => { setMoving(false); setTool(t) }} chars={chars} />}
           <Info data={data} g={g} node={node} onPick={pick} onFrom={(n) => setRa(n.id)} onTo={(n) => setRb(n.id)} onInterior={setInside} fog={fog} master={master} c={camp.c} save={camp.save} secret={node && secrets[stationOf(node)]} onLocal={(n, focus) => setLocal({ node: n, focus })} />
-          <Planner data={data} g={g} fog={fog} a={ra} b={rb} setA={setRa} setB={setRb} boats={boats} setBoats={setBoats} result={result} />
+          <Planner data={data} g={g} fog={fog} a={ra} b={rb} setA={setRa} setB={setRb} boats={boats} setBoats={setBoats} result={result} stages={stages} stage={stage} onStage={goStage} name={nameOf} />
         </aside>
       </div>
       {local && <LocalMap node={local.node} focus={local.focus} data={data} g={g} master={master} secret={secrets[local.node.id]} art={data.art?.['castelo-de-clayman']}

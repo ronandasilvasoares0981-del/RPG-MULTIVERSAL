@@ -16,6 +16,7 @@ const Viewport = forwardRef(function Viewport({ ratio = 2, children, onZoom, cla
   const ptrs = useRef(new Map())
   const gesture = useRef(null)
   const anim = useRef(0)
+  const rest = useRef(0)
   const moved = useRef(false)
 
   // tamanho da caixa visível e do conteúdo (o mapa). Se a caixa for mais alta que o mapa (celular),
@@ -42,6 +43,10 @@ const Viewport = forwardRef(function Viewport({ ratio = 2, children, onZoom, cla
     s.y = clamp(s.y, Math.min(0, h - ch * s.k), Math.max(0, h - ch * s.k))
     el.style.transform = `translate3d(${s.x}px, ${s.y}px, 0) scale(${s.k})`
     el.style.setProperty('--k', s.k.toFixed(3))
+    // will-change só durante o movimento: parado, o navegador redesenha nomes e imagem nítidos no zoom atual
+    el.style.willChange = 'transform'
+    clearTimeout(rest.current)
+    rest.current = setTimeout(() => { el.style.willChange = 'auto' }, 160)
     onZoom?.(s.k, cw)
   }, [onZoom, ratio]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -82,13 +87,24 @@ const Viewport = forwardRef(function Viewport({ ratio = 2, children, onZoom, cla
 
   // vista inicial: o mapa ocupa a altura toda, centralizado
   const home = useCallback(() => { const { w, h, cw, ch } = size(); animateTo({ k: 1, x: (w - cw) / 2, y: (h - ch) / 2 }) }, [animateTo]) // eslint-disable-line react-hooks/exhaustive-deps
+  /** Enquadra um conjunto de pontos (em % do mapa): usado para mostrar o percurso inteiro. */
+  const fit = useCallback((pts) => {
+    if (!pts.length) return
+    const { w, h, cw, ch } = size()
+    const xs = pts.map((p) => p.x)
+    const ys = pts.map((p) => p.y)
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
+    const k = clamp(Math.min((w - Math.min(150, w * 0.35)) / Math.max(1, ((x1 - x0) / 100) * cw), (h - Math.min(130, h * 0.35)) / Math.max(1, ((y1 - y0) / 100) * ch)), Math.min(1, w / cw), 2)
+    animateTo({ k, x: w / 2 - ((x0 + x1) / 200) * cw * k, y: h / 2 - ((y0 + y1) / 200) * ch * k })
+  }, [animateTo]) // eslint-disable-line react-hooks/exhaustive-deps
   useImperativeHandle(ref, () => ({
     focus,
+    fit,
     reset,
     home,
     zoomBy: (f) => { const { w, h } = size(); zoomAt(t.current.k * f, w / 2, h / 2) },
     get k() { return t.current.k }
-  }), [focus, reset, home, zoomAt])
+  }), [focus, fit, reset, home, zoomAt])
 
   useEffect(() => {
     const el = box.current
@@ -102,7 +118,7 @@ const Viewport = forwardRef(function Viewport({ ratio = 2, children, onZoom, cla
     const ro = new ResizeObserver(() => apply())
     ro.observe(el)
     apply()
-    return () => { el.removeEventListener('wheel', onWheel); ro.disconnect(); cancelAnimationFrame(anim.current) }
+    return () => { el.removeEventListener('wheel', onWheel); ro.disconnect(); cancelAnimationFrame(anim.current); clearTimeout(rest.current) }
   }, [apply, zoomAt])
 
   const down = (e) => {

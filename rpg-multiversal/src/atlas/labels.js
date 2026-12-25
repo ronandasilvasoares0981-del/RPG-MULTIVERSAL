@@ -32,7 +32,7 @@ export function placeLabels(items, cw, ch, k, obstacles = []) {
   const pts = items.map((it) => ({ ...it, sx: (it.x / 100) * W0, sy: (it.y / 100) * H0 }))
   const dots = pts.map((p) => [p.sx - 8, p.sy - 8, 16, 16, p.id])
   // ícones dos marcadores (personagens, tesouros...): o nome desvia deles
-  for (const o of obstacles) { const sx = (o.x / 100) * W0; const sy = (o.y / 100) * H0; dots.push([sx - o.w / 2, sy - o.h / 2, o.w, o.h + (o.below || 0), '']) }
+  for (const o of obstacles) { const sx = (o.x / 100) * W0; const sy = (o.y / 100) * H0 + (o.dy || 0); dots.push([sx - o.w / 2, sy - o.h / 2, o.w, o.h + (o.below || 0), '']) }
   const placed = []
   for (const p of [...pts].sort((a, b) => b.prio - a.prio)) {
     const W = textW(p.text) + 16
