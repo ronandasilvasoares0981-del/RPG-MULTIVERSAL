@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import { charName, defaultData, uid, classText, npcType, NPC_TYPES } from './lib'
 import { Empty, Modal, NpcBadge, Section } from './ui'
-import { BARS, effectiveBars } from './bars'
+import { BARS, barOf, effectiveBars } from './bars'
 import CardEditor from './CardEditor'
 import MasterShop from './MasterShop'
 import MasterStatus from './MasterStatus'
@@ -146,7 +146,7 @@ function Rolagens() {
   )
 }
 
-const bar = (c, k) => ({ cur: Number(c?.bars?.[k]?.cur) || 0, max: Number(c?.bars?.[k]?.max) || 100 })
+const bar = (c, k) => barOf(c?.bars, k)
 const fmtN = (n) => Number(n || 0).toLocaleString('pt-BR')
 const MAX_DELTA = 2000000000 // limite do banco por operação
 /** "1.500.000", "1500000", "1,5 mi", "750k" → número inteiro (ou 0) */
@@ -258,10 +258,11 @@ function Combate({ profile }) {
     setAll((l) => l.map((x) => {
       if (x.id !== c.id) return x
       const b = bar(x, key)
-      return { ...x, bars: { ...(x.bars || {}), [key]: { ...b, cur: b.cur + delta } } }
+      return { ...x, bars: { ...(x.bars || {}), [key]: key === 'barreira' ? { ...b, cur: Math.max(0, b.cur + delta), max: Math.max(b.max, b.cur + delta) } : { ...b, cur: b.cur + delta } } }
     }))
     const { data, error } = await supabase.rpc('master_bar', { p_char: c.id, p_key: key, p_delta: delta })
     if (error) {
+      if (/Barra desconhecida/.test(error.message)) { setErr('Rode o arquivo sql/migracao-barreira.sql no Supabase para usar a Barreira no combate.'); loadChars(); return }
       setErr(/master_bar/.test(error.message) ? 'Rode o arquivo sql/migracao-mestre.sql no Supabase para ativar estes botões.' : error.message)
       loadChars()
       return
@@ -336,7 +337,7 @@ function Combate({ profile }) {
             <div className="combat-bars">
               {BARS.map((b) => (
                 <div key={b.key} className={`cbar tone-${b.tone}`}>
-                  <span>{b.label}</span>
+                  <span>{b.icon && <img className="cbar-ico" src={b.icon} alt="" />}{b.label}</span>
                   <div className="cbar-ctl">
                     <button className="btn small" onClick={() => adjust(c, b.key, -5)}>−5</button>
                     <button className="btn small" onClick={() => adjust(c, b.key, -1)}>−1</button>
@@ -344,7 +345,7 @@ function Combate({ profile }) {
                     <button className="btn small" onClick={() => adjust(c, b.key, 1)}>+1</button>
                     <button className="btn small" onClick={() => adjust(c, b.key, 5)}>+5</button>
                   </div>
-                  <BarAmount label={b.label} onApply={(d) => apply(c, b.key, d, b.key === 'vida' && d < 0 ? 'dano' : '')} />
+                  <BarAmount label={b.label} onApply={(d) => apply(c, b.key, d, d < 0 && (b.key === 'vida' || b.key === 'barreira') ? 'dano' : '')} />
                   {b.key === 'stamina' && <UseSkill c={c} max={effectiveBars({ [b.key]: bar(c, b.key) }, fx.filter((x) => x.character_id === c.id))[b.key]?.max ?? bar(c, b.key).max} onUse={(s) => apply(c, 'stamina', -s.n, s.name)} />}
                 </div>
               ))}

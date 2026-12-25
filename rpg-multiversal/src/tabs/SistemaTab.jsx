@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { supabase } from '../supabase'
 import CoinBar from '../CoinBar'
-import { ATTR_TARGETS, BARS, effectiveBars, effectMods, modLabel, targetLabel } from '../bars'
+import { ATTR_TARGETS, BARS, barOf, effectiveBars, effectMods, modLabel, targetLabel } from '../bars'
 import { EFFECT_CATALOG, iconKey } from '../fxcatalog'
 import { BarControl, BarMeter } from '../BarUI'
 import ModsEditor from '../ModsEditor'
@@ -72,10 +72,10 @@ export default function SistemaTab({ ctx }) {
     <div className="stack">
       <CoinBar ctx={ctx} />
       {master ? (
-        <div className="grid two">
+        <div className="grid two bars-grid">
           {BARS.map((b) => (
             <div key={b.key} className="stack tight">
-              <BarControl def={b} bar={bars[b.key] || { cur: 0, max: 100 }} effects={effects} onChange={setBar(b.key)} />
+              <BarControl def={b} bar={bars[b.key] || barOf(bars, b.key)} effects={effects} onChange={setBar(b.key)} />
               {ebars[b.key].max !== (bars[b.key]?.max ?? 0) && (
                 <small className="muted">Máximo real com efeitos: <strong>{ebars[b.key].max}</strong> (base {bars[b.key]?.max})</small>
               )}
@@ -84,8 +84,8 @@ export default function SistemaTab({ ctx }) {
         </div>
       ) : (
         <Section title="Status">
-          <p className="muted small">Só o mestre altera vida, sanidade e magicula.</p>
-          <div className="grid two">
+          <p className="muted small">Só o mestre altera vida, sanidade, magicula e barreira.</p>
+          <div className="grid two bars-grid">
             {BARS.map((b) => <BarMeter key={b.key} def={b} bar={ebars[b.key]} veil effects={effects} />)}
           </div>
         </Section>

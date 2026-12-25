@@ -297,7 +297,7 @@ declare
 begin
   for m in select value from jsonb_array_elements(pl->'mods') limit 12 loop
     -- barras (máximo, % ou pontos) e substatus (bônus em pontos)
-    if (m->>'target') not in ('vida','sanidade','stamina','forca','defesa','velocidade','inteligencia','sabedoria','pontaria','furtividade','concentracao') then continue; end if;
+    if (m->>'target') not in ('vida','sanidade','stamina','barreira','forca','defesa','velocidade','inteligencia','sabedoria','pontaria','furtividade','concentracao') then continue; end if;
     if coalesce(nullif(m->>'value', '')::numeric, 0) = 0 then continue; end if;
     sgn := sign((m->>'value')::numeric);
     had := true;
@@ -680,7 +680,7 @@ begin
     into p, f
     from effects e, jsonb_array_elements(coalesce(e.mods, '[]'::jsonb)) x
    where e.character_id = cid and x->>'target' = k;
-  mx := greatest(1, round(coalesce((b->>'max')::numeric, 1) * (1 + p / 100) + f));
+  mx := greatest(1, round(coalesce((b->>'max')::numeric, case when k = 'barreira' then 0 else 1 end) * (1 + p / 100) + f));
   cu := least(coalesce((b->>'cur')::numeric, 0), mx);
   return least(100, round(cu * 100 / mx))::int;
 end $$;
@@ -702,7 +702,8 @@ begin
     'bars_pct', jsonb_build_object(
       'vida', bar_pct_eff(c.bars->'vida', 'vida', c.id),
       'sanidade', bar_pct_eff(c.bars->'sanidade', 'sanidade', c.id),
-      'stamina', bar_pct_eff(c.bars->'stamina', 'stamina', c.id)
+      'stamina', bar_pct_eff(c.bars->'stamina', 'stamina', c.id),
+      'barreira', bar_pct_eff(c.bars->'barreira', 'barreira', c.id)
     ),
     'effects', coalesce((
       select jsonb_agg(jsonb_build_object('kind', e.kind, 'icon', e.icon, 'name', e.name, 'description', e.description, 'duration', e.duration, 'mods', e.mods) order by e.created_at)
@@ -1023,8 +1024,9 @@ end $$;
 -- máximo real da barra (base + % e pontos dos estados), igual a effectiveBars() no site
 create or replace function bar_cap(p_char uuid, p_key text, p_base int) returns int
 language sql stable security definer set search_path = public as $$
-  select greatest(1, round(
-    greatest(1, coalesce(p_base, 1))::numeric
+  -- barreira pode ter máximo 0 (personagem sem barreira)
+  select greatest(case when p_key = 'barreira' then 0 else 1 end, round(
+    greatest(case when p_key = 'barreira' then 0 else 1 end, coalesce(p_base, case when p_key = 'barreira' then 0 else 1 end))::numeric
       * (1 + coalesce(sum(case when coalesce(m->>'kind', 'pct') <> 'flat' then (m->>'value')::numeric end), 0) / 100)
       + coalesce(sum(case when m->>'kind' = 'flat' then (m->>'value')::numeric end), 0)
   )::int)
@@ -1041,16 +1043,21 @@ declare
   b jsonb; cur int; mx int; cap int;
 begin
   if not is_master() then raise exception 'Só o mestre pode alterar barras'; end if;
-  if p_key not in ('vida', 'sanidade', 'stamina') then raise exception 'Barra desconhecida: %', p_key; end if;
+  if p_key not in ('vida', 'sanidade', 'stamina', 'barreira') then raise exception 'Barra desconhecida: %', p_key; end if;
   select bars into b from characters where id = p_char for update;
   if not found then raise exception 'Ficha não encontrada'; end if;
   b := coalesce(b, '{}'::jsonb);
   cur := coalesce(nullif(b->p_key->>'cur', '')::numeric::int, 0);
-  mx := coalesce(nullif(b->p_key->>'max', '')::numeric::int, 100);
+  mx := coalesce(nullif(b->p_key->>'max', '')::numeric::int, case when p_key = 'barreira' then 0 else 100 end);
   if p_max is not null then mx := greatest(0, p_max); end if;
   if p_cur is not null then cur := p_cur; end if;
   if p_delta is not null then cur := cur + p_delta; end if;
   cap := bar_cap(p_char, p_key, mx);
+  if p_key = 'barreira' then
+    -- nunca negativa; dar mais do que cabe aumenta o máximo
+    cur := greatest(0, cur);
+    if cur > cap and p_max is null then mx := mx + (cur - cap); cap := bar_cap(p_char, p_key, mx); end if;
+  end if;
   cur := least(greatest(cur, -999999), cap);
   b := jsonb_set(b, array[p_key], coalesce(b->p_key, '{}'::jsonb) || jsonb_build_object('cur', cur, 'max', mx));
   update characters set bars = b where id = p_char;

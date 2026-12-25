@@ -1,5 +1,5 @@
 import { NumInput } from './ui'
-import { BAR_MIN, BAR_SPECIALS, STEPS, adjustBar, barCap, barBuffWinner, barHidden, barImageIndex, barSpecial, pctSigned, setBarMax } from './bars'
+import { BAR_MIN, BAR_SPECIALS, STEPS, adjustBar, barCap, barBuffWinner, barHidden, barImageIndex, barSpecial, pctSigned, setBarMax, setBarrier } from './bars'
 
 /**
  * Barra com orbe, igual ao RPG de espaço.
@@ -23,10 +23,10 @@ export function BarMeter({ def, bar, compact, pctOnly, veil, effects }) {
     )
   }
 
-  const src = buffWin ? `/fx/${buffWin.icon}.webp` : `/Bar/${def.img}/${barImageIndex(bar, special)}.webp`
+  const src = buffWin ? `/fx/${buffWin.icon}.webp` : def.icon || `/Bar/${def.img}/${barImageIndex(bar, special)}.webp`
   return (
     <div className={`bar2 tone-${def.tone}${compact ? ' bar2-compact' : ''}`}>
-      <img className={`bar2-ico${buffWin ? ' bar2-ico-buff' : ''}`} src={src} alt="" aria-hidden="true" draggable="false" />
+      <img className={`bar2-ico${buffWin ? ' bar2-ico-buff' : ''}${def.optional && !(bar.cur > 0) ? ' bar2-broken' : ''}`} src={src} alt="" aria-hidden="true" draggable="false" />
       <div className="bar2-body">
         <div className="bar2-top">
           <span>
@@ -46,24 +46,32 @@ export function BarMeter({ def, bar, compact, pctOnly, veil, effects }) {
 /** Barra com controles do mestre: passos, atual e máximo. */
 export function BarControl({ def, bar, onChange, effects }) {
   const cap = barCap(def.key, bar, effects)
+  const barrier = def.key === 'barreira'
+  const setMax = (n) => {
+    const nb = setBarMax(bar, n)
+    const nc = barCap(def.key, nb, effects)
+    // barreira inteira continua inteira quando o máximo muda
+    onChange({ ...nb, cur: barrier && (Number(bar.cur) || 0) >= cap ? nc : Math.min(Number(bar.cur) || 0, nc) })
+  }
   return (
     <div className="bar-card">
       <BarMeter def={def} bar={bar} effects={effects} />
       <div className="steps">
         {STEPS.map((s) => (
-          <button key={s} type="button" className="btn small" onClick={() => onChange(adjustBar(bar, s, cap))} aria-label={`${def.label} ${s > 0 ? '+' : ''}${s}`}>
+          <button key={s} type="button" className="btn small" onClick={() => onChange(barrier ? setBarrier(bar, (Number(bar.cur) || 0) + s, effects) : adjustBar(bar, s, cap))} aria-label={`${def.label} ${s > 0 ? '+' : ''}${s}`}>
             {s > 0 ? `+${s}` : s}
           </button>
         ))}
       </div>
       <div className="row">
         <label className="mini"><span>Atual</span>
-          <NumInput value={bar.cur} onCommit={(n) => onChange({ ...bar, cur: Math.min(Math.max(BAR_MIN, n), cap) })} aria-label={`${def.label} atual`} />
+          <NumInput value={bar.cur} onCommit={(n) => onChange(barrier ? setBarrier(bar, n, effects) : { ...bar, cur: Math.min(Math.max(BAR_MIN, n), cap) })} aria-label={`${def.label} atual`} />
         </label>
         <label className="mini"><span>Máximo</span>
-          <NumInput live={false} value={bar.max} onCommit={(n) => { const nb = setBarMax(bar, n); onChange({ ...nb, cur: Math.min(Number(bar.cur) || 0, barCap(def.key, nb, effects)) }) }} aria-label={`${def.label} máximo`} title="Confirme com Enter ou saindo do campo" />
+          <NumInput live={false} value={bar.max} onCommit={setMax} aria-label={`${def.label} máximo`} title="Confirme com Enter ou saindo do campo" />
         </label>
       </div>
+      {barrier && <small className="muted">Máximo 0 = sem barreira. Se somar mais do que cabe, o máximo aumenta junto.</small>}
     </div>
   )
 }

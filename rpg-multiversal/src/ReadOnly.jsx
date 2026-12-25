@@ -34,7 +34,7 @@ export default function ReadOnly({ token }) {
         </div>
 
         <section className="panel">
-          {BARS.map((b) => <BarMeter key={b.key} def={b} bar={{ cur: c.bars_pct?.[b.key] ?? 0, max: 100 }} pctOnly veil effects={c.effects || []} />)}
+          {BARS.filter((b) => !b.optional || c.bars_pct?.[b.key] > 0).map((b) => <BarMeter key={b.key} def={b} bar={{ cur: c.bars_pct?.[b.key] ?? 0, max: 100 }} pctOnly veil effects={c.effects || []} />)}
         </section>
 
         {(m.blessing || m.curse || m.elements) && (

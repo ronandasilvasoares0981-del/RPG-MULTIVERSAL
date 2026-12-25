@@ -1,12 +1,19 @@
-// Sistema de barras (Vida, Sanidade, Magicula) — mesma lógica do RPG de espaço.
+// Sistema de barras (Vida, Sanidade, Magicula, Barreira) — mesma lógica do RPG de espaço.
 import { EFFECT_CATALOG, iconKey } from './fxcatalog'
 import { ATTRS } from './lib'
 
 export const BARS = [
   { key: 'vida', label: 'Vida', img: 'sangue', tone: 'blood' },
   { key: 'sanidade', label: 'Sanidade', img: 'insanidade', tone: 'madness' },
-  { key: 'stamina', label: 'Magicula', img: 'resistencia', tone: 'res' }
+  { key: 'stamina', label: 'Magicula', img: 'resistencia', tone: 'res' },
+  // opcional: máximo 0 = o personagem não tem barreira agora
+  { key: 'barreira', label: 'Barreira', icon: '/Bar/barreira.webp', tone: 'barrier', optional: true }
 ]
+const isOptional = (key) => !!BARS.find((b) => b.key === key)?.optional
+/** Barra guardada na ficha, com os valores padrão de quem ainda não tem (100; barreira 0). */
+export const barOf = (bars, key) => ({ cur: Number(bars?.[key]?.cur) || 0, max: Number(bars?.[key]?.max) || (isOptional(key) ? 0 : 100) })
+/** Barras que aparecem fora do Sistema: a Barreira só quando existe. */
+export const shownBars = (ebars) => BARS.filter((b) => !b.optional || ebars[b.key]?.max > 0)
 export const BAR_MIN = -999999
 export const STEPS = [-10, -5, -1, 1, 5, 10]
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n))
@@ -64,9 +71,10 @@ const applyMods = (base, effects, target) => {
 export const effectiveBars = (bars, effects) => {
   const out = {}
   BARS.forEach((b) => {
-    const bar = bars?.[b.key] || { cur: 0, max: 1 }
-    const max = Math.max(1, applyMods(Number(bar.max) || 1, effects, b.key))
-    out[b.key] = { ...bar, cur: Math.min(bar.cur, max), max }
+    const lo = b.optional ? 0 : 1
+    const bar = bars?.[b.key] || { cur: 0, max: lo }
+    const max = Math.max(lo, applyMods(Number(bar.max) || lo, effects, b.key))
+    out[b.key] = { ...bar, cur: Math.min(b.optional ? Math.max(0, Number(bar.cur) || 0) : bar.cur, max), max }
   })
   return out
 }
@@ -75,6 +83,12 @@ export const pctSigned = (cur, max) => (max > 0 ? Math.min(100, Math.round((cur 
 export const adjustBar = (bar, delta, cap = bar.max) => ({ ...bar, cur: clamp((Number(bar.cur) || 0) + delta, BAR_MIN, cap) })
 /** Máximo real de uma barra (base + estados). */
 export const barCap = (key, bar, effects) => effectiveBars({ [key]: bar }, effects)[key].max
+/** Barreira: nunca fica negativa, e dar mais do que cabe aumenta o máximo. */
+export const setBarrier = (bar, cur, effects) => {
+  const want = Math.max(0, Math.round(cur) || 0)
+  const max = (Number(bar.max) || 0) + Math.max(0, want - barCap('barreira', bar, effects))
+  return { ...bar, cur: Math.min(want, barCap('barreira', { ...bar, max }, effects)), max }
+}
 export const setBarMax = (bar, max) => {
   const m = Math.max(0, Math.floor(max) || 0)
   return { ...bar, cur: Math.min(Number(bar.cur) || 0, m), max: m }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase'
 import { Empty, Section } from './ui'
-import { BARS, effectiveBars } from './bars'
+import { BARS, barOf, effectiveBars, shownBars } from './bars'
 import { BarMeter } from './BarUI'
 import StatsBlock from './StatsBlock'
 import IdMini from './IdMini'
@@ -57,7 +57,7 @@ function MemberStatus({ partyId, characterId }) {
   if (row === null) return <p className="muted small">Status indisponível.</p>
   if (row.hidden && !row.bars) return <p className="muted small">🔒 Este personagem escondeu o status da party.</p>
   const fx = row.effects || []
-  const eb = effectiveBars(Object.fromEntries(BARS.map((b) => [b.key, { cur: Number(row.bars?.[b.key]?.cur) || 0, max: Number(row.bars?.[b.key]?.max) || 100 }])), fx)
+  const eb = effectiveBars(Object.fromEntries(BARS.map((b) => [b.key, barOf(row.bars, b.key)])), fx)
   const inf = row.info || {}
   const subs = subclassesOf({ subclass: inf.subclass }, { subclasses: inf.subclasses, subclass_level: inf.subclass_level }).filter((s) => s.name || s.level)
   return (
@@ -88,7 +88,7 @@ function MemberStatus({ partyId, characterId }) {
         </div>
       )}
       <div className="grid three npc-bars">
-        {BARS.map((b) => <BarMeter key={b.key} def={b} bar={eb[b.key]} compact veil effects={fx} />)}
+        {shownBars(eb).map((b) => <BarMeter key={b.key} def={b} bar={eb[b.key]} compact veil effects={fx} />)}
       </div>
       <StatsBlock c={{ data: { attrs: row.attrs || {}, totals: row.totals || {} }, master_data: {} }} effects={fx} />
       <div className="row" style={{ justifyContent: 'flex-end' }}><button type="button" className="btn small" onClick={load}>Atualizar</button></div>
