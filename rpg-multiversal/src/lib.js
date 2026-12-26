@@ -90,10 +90,10 @@ export const barImg = (key, percent) => `/Bar/${BAR_IMG[key]}/${Math.min(8, Math
 export const ATTRS = ATTR_GROUPS.flatMap((g) => g.fields.map(([key, label]) => ({ key, label, group: g.icon })))
 
 // ---------- ranks das skills ----------
-export const RANKS = ['F', 'E', 'D', 'C', 'B', 'A', 'S', 'Definitivo', 'Único', 'Divino']
+export const RANKS = ['F', 'E', 'D', 'C', 'B', 'A', 'S', 'Definitivo', 'Único', 'Lendário', 'Divino']
 // classe CSS de cada rank (os nomes longos viram selos largos)
 export const rankClass = (r) => {
-  const k = { Definitivo: 'def', 'Único': 'uni', Divino: 'div' }[r] || String(r || 'F').toLowerCase()
+  const k = { Definitivo: 'def', 'Único': 'uni', 'Lendário': 'len', Divino: 'div' }[r] || String(r || 'F').toLowerCase()
   return `rank rank-${k}${k.length > 1 ? ' rank-long' : ''}`
 }
 // tipo de magia/passiva (skills antigas, sem tipo, contam como Comum)

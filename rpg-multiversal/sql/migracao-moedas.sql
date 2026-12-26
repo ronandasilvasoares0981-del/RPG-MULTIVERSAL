@@ -61,7 +61,7 @@ begin
     list := coalesce(ch.skills->skey, '[]'::jsonb) || jsonb_build_array(jsonb_build_object(
       'id', gen_random_uuid()::text, 'name', it.name, 'description', it.description,
       'cost', coalesce(pl->>'cost', ''), 'damage', coalesce(pl->>'damage', ''), 'range', coalesce(pl->>'range', ''),
-      'rank', case when pl->>'rank' in ('F','E','D','C','B','A','S','Definitivo','Único','Divino') then pl->>'rank' else 'F' end, 'source', 'loja'));
+      'rank', case when pl->>'rank' in ('F','E','D','C','B','A','S','Definitivo','Único','Lendário','Divino') then pl->>'rank' else 'F' end, 'source', 'loja'));
     update characters set coins = coins - cost, skills = jsonb_set(skills, array[skey], list, true) where id = p_char;
   else
     per := greatest(1, coalesce(nullif(pl->>'qty', '')::bigint, 1)) * p_qty;
@@ -149,14 +149,14 @@ begin
     list := list || jsonb_build_array(jsonb_build_object(
       'id', gen_random_uuid()::text, 'name', nm, 'description', coalesce(ds, ''),
       'cost', coalesce(pl->>'cost', ''), 'damage', coalesce(pl->>'damage', ''), 'range', coalesce(pl->>'range', ''),
-      'rank', case when pl->>'rank' in ('F','E','D','C','B','A','S','Definitivo','Único','Divino') then pl->>'rank' else 'F' end, 'source', 'carta'));
+      'rank', case when pl->>'rank' in ('F','E','D','C','B','A','S','Definitivo','Único','Lendário','Divino') then pl->>'rank' else 'F' end, 'source', 'carta'));
     update characters set skills = jsonb_set(skills, array[skey], list, true) where id = p_char;
   elsif k = 'moedas' then
     q := greatest(0, coalesce(nullif(pl->>'coins', '')::numeric::bigint, 0));
     update characters set coins = coins + q where id = p_char;
   elsif k = 'evolucao' then
-    from_r := case when pl->>'from' in ('F','E','D','C','B','A','S','Definitivo','Único','Divino') then pl->>'from' else 'F' end;
-    to_r := case when pl->>'to' in ('F','E','D','C','B','A','S','Definitivo','Único','Divino') then pl->>'to' else 'E' end;
+    from_r := case when pl->>'from' in ('F','E','D','C','B','A','S','Definitivo','Único','Lendário','Divino') then pl->>'from' else 'F' end;
+    to_r := case when pl->>'to' in ('F','E','D','C','B','A','S','Definitivo','Único','Lendário','Divino') then pl->>'to' else 'E' end;
     list := coalesce(cur.master_data->'evolutions', '[]'::jsonb);
     if exists (select 1 from jsonb_array_elements(list) x where lower(btrim(x->>'name')) = lower(btrim(nm)) and x->>'from' = from_r and x->>'to' = to_r) then
       list := (select jsonb_agg(case when lower(btrim(x->>'name')) = lower(btrim(nm)) and x->>'from' = from_r and x->>'to' = to_r

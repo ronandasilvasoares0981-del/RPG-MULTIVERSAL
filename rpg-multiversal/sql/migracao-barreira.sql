@@ -169,3 +169,10 @@ revoke all on function bar_cap(uuid, text, int) from public, anon;
 revoke all on function master_bar(uuid, text, int, int, int) from public, anon;
 grant execute on function bar_cap(uuid, text, int) to authenticated;
 grant execute on function master_bar(uuid, text, int, int, int) to authenticated;
+
+-- avisa a API do Supabase que há comandos novos (sem isto o site pode demorar a enxergar)
+notify pgrst, 'reload schema';
+
+-- confirmação: tem que aparecer esta linha no resultado
+select 'Pronto! Botão de dano instalado.' as resultado
+ where to_regprocedure('public.master_damage(uuid, integer)') is not null;
