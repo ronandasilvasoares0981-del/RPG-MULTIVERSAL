@@ -158,17 +158,6 @@ export function useInstall() {
   }
 }
 
-// ---------- exportar / importar ficha ----------
-export function exportSheet(char) {
-  return JSON.stringify({ app: 'rpg-multiversal', v: 1, data: char.data, master_data: char.master_data, bars: char.bars, skills: char.skills }, null, 2)
-}
-export function parseImport(text) {
-  let o
-  try { o = JSON.parse(text) } catch { throw new Error('Arquivo inválido (não é JSON).') }
-  if (!o || o.app !== 'rpg-multiversal' || typeof o.data !== 'object') throw new Error('Esse arquivo não é uma ficha do RPG Multiversal.')
-  return o
-}
-
 // ---------- classe / subclasse e XP ----------
 /** Subclasses (master_data.subclasses). Fichas antigas: usa data.subclass + master_data.subclass_level. */
 export const subclassesOf = (d, m) => {

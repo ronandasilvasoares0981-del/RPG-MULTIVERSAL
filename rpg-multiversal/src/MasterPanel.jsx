@@ -166,6 +166,10 @@ export function parseAmount(s) {
  */
 export function skillCost(cost, max) {
   const t = String(cost || '').trim()
+  // "1 munição + 100 de Magículas": o custo em Magicula não é o primeiro
+  const parts = t.split('+')
+  const at = parts.findIndex((p) => /mag[ií]c|stamina/i.test(p))
+  if (at > 0) return { ...skillCost(parts[at], max), extra: true }
   const m = t.match(/^(\d+(?:[.,]\d+)*)\s*(%|(?:k|mil|mi|m|bi|b)(?![a-zà-ú]))?\s*(.*)$/is)
   if (!m) return { n: 0, extra: false }
   const rest = m[3].toLowerCase()

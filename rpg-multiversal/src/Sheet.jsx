@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
-import { cacheGet, cacheSet, defaultData, exportSheet, parseImport, useInstall, classText, NPC_TYPES, npcLabel, npcType } from './lib'
+import { cacheGet, cacheSet, defaultData, useInstall, classText, NPC_TYPES, npcLabel, npcType } from './lib'
+import { exportSheet, parseImport } from './sheetfile'
 import { formatRoll, roll } from './dice'
 import { effectiveAttrs } from './bars'
 import { Modal, NpcBadge } from './ui'
@@ -303,9 +304,12 @@ export default function Sheet({ id, profile, online }) {
     e.target.value = ''
     if (!f) return
     try {
-      const o = parseImport(await f.text())
-      if (!confirm('Substituir os dados desta ficha pelos do arquivo?')) return
-      setCol('data', { ...defaultData(), ...o.data, ...(master ? {} : { attrs: charRef.current.data?.attrs || defaultData().attrs }) })
+      const o = parseImport(await f.text(), charRef.current)
+      const resumo = master
+        ? [o.summary, o.warnings.length > 0 && `Avisos:\n${o.warnings.slice(0, 8).map((w) => `• ${w}`).join('\n')}${o.warnings.length > 8 ? `\n• e mais ${o.warnings.length - 8}` : ''}`]
+        : ['Entram só os dados da ficha, a história e os itens. Barras, levels, substatus e skills são do mestre.']
+      if (!confirm([`Substituir os dados desta ficha pelos de "${o.data.name || 'Sem nome'}"?`, ...resumo].filter(Boolean).join('\n\n'))) return
+      setCol('data', { ...o.data, ...(master ? {} : { attrs: charRef.current.data?.attrs || defaultData().attrs }) })
       if (master) {
         if (o.master_data) setCol('master_data', o.master_data)
         if (o.bars) setCol('bars', o.bars)
