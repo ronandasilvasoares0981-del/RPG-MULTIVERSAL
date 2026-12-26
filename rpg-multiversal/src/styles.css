@@ -379,6 +379,10 @@ label.check { display: flex; gap: 8px; align-items: center; padding: 6px 0; }
 .cbar-amount { display: flex; gap: 4px; flex-wrap: wrap; }
 .cbar-amount input { flex: 1 1 90px; min-width: 0; width: auto; padding: 6px 8px; }
 .cbar-amount .btn { white-space: nowrap; }
+.damage-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.damage-row label { display: flex; align-items: center; gap: 8px; margin: 0; }
+.damage-row input { width: 130px; min-width: 0; padding: 7px 9px; }
+.damage-row small { flex: 1 1 220px; }
 .use-skill { width: 100%; font-size: 0.82rem; }
 .combat-log { display: grid; gap: 2px; padding: 8px 12px; }
 .cbar.tone-blood strong { color: var(--hp); } .cbar.tone-madness strong { color: var(--san); } .cbar.tone-res strong { color: var(--sta); }
@@ -881,9 +885,17 @@ input[type="checkbox"], input[type="radio"] { width: 16px !important; min-width:
   .item-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* quantidade digitada pelo mestre */
-.qty-row { flex-wrap: nowrap; align-items: center; }
-.qty-input { width: 72px !important; min-width: 0 !important; flex: 0 0 72px; padding: 6px 8px; text-align: center; }
+/* quantidade: o campo cresce junto com o número (100.000.000.000 aparece inteiro) */
+.qty-row { flex-wrap: nowrap; align-items: center; justify-content: flex-end; }
+.qty-input { width: max(72px, calc(var(--len, 1) * 1ch + 24px)) !important; min-width: 0 !important; max-width: 100%; flex: 0 1 auto; padding: 6px 8px; text-align: center; }
+.item-tile-qty { max-width: calc(100% - 20px); white-space: nowrap; }
+.item-row .badge { white-space: nowrap; }
+@media (max-width: 560px) {
+  /* celular: botões embaixo do texto, para o número grande caber */
+  .item-row:not(.has-img) { flex-wrap: wrap; }
+  .item-row:not(.has-img) > .grow { flex: 1 1 100%; min-width: 0; }
+  .item-row:not(.has-img) > .item-controls { flex: 1 1 100%; flex-direction: row; flex-wrap: wrap; }
+}
 
 /* bênção / maldição / elementos em quadro de texto */
 .lore-notes { display: grid; gap: 8px; margin: 8px 0; justify-items: start; }

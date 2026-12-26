@@ -72,6 +72,10 @@ export function resizeImage(file, max = 900) {
   })
 }
 
+/** Quantidade com pontos de milhar: 34500000 → "34.500.000". */
+export const MAX_QTY = 999999999999999
+export const fmtQty = (n) => (Math.trunc(Number(n)) || 0).toLocaleString('pt-BR')
+
 export const charName = (c) => c?.data?.name || 'Sem nome'
 
 export const FX_BUFF = ['aceleracao', 'adrenalina', 'alcance', 'atordoamento-buff', 'barreira-energia', 'bate-papo', 'buff-agilidade', 'buff-critico', 'buff-defesa', 'buff-drogas', 'buff-forca', 'buff-mana', 'buff-mental', 'buff-por-drogas', 'buff-resistencia', 'buff-saude', 'buff-vel-ataque', 'concentrado', 'controle-esper', 'critico-mais', 'dano-arremessavel', 'dano-esper', 'dano-fisico-mais', 'dano-perfurante-mais', 'dano-projetil-mais', 'furtividade', 'ganho-pontos', 'infinidade', 'inquebravel', 'insanidade-menos', 'leveza', 'mana-mais', 'perfuracao-mais', 'recarga', 'reg-mana', 'reg-mana-menor', 'reg-resistencia', 'reg-sangue', 'reg-sangue-menor', 'resistencia-mais', 'ricochete', 'sangue-mais', 'sorte', 'vel-arremessavel', 'vel-projetil']

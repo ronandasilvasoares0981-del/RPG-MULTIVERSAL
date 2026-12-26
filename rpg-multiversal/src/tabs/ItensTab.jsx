@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { RANKS, uid } from '../lib'
-import { Empty, NumInput, Section } from '../ui'
+import { RANKS, fmtQty, uid } from '../lib'
+import { Empty, QtyInput, Section } from '../ui'
 import { ImageButton, Lightbox } from '../Images'
 import { Modal } from '../ui'
 
@@ -38,7 +38,7 @@ export default function ItensTab({ ctx }) {
       <div className="row qty-row">
         <button className="btn small" onClick={() => patchItem(it.id, { qty: Math.max(0, (it.qty || 0) - 1) })} aria-label={`Diminuir ${it.name}`}>-</button>
         {/* o mestre digita a quantidade direto */}
-        {master && <NumInput className="qty-input" value={it.qty || 0} live={false} onCommit={(n) => patchItem(it.id, { qty: Math.max(0, n) })} aria-label={`Quantidade de ${it.name}`} title="Digite a quantidade e aperte Enter" />}
+        {master && <QtyInput value={it.qty || 0} onCommit={(n) => patchItem(it.id, { qty: n })}aria-label={`Quantidade de ${it.name}`} title="Digite a quantidade e aperte Enter" />}
         <button className="btn small" onClick={() => patchItem(it.id, { qty: (it.qty || 0) + 1 })} aria-label={`Aumentar ${it.name}`}>+</button>
       </div>
       <ImageButton charId={char.id} crop shape={it.img_shape} label={it.img ? '📷 Trocar' : '📷 Foto'} onUploaded={(src, m) => patchItem(it.id, { img: src, img_shape: m.shape, img_orig: m.orig })} />
@@ -61,9 +61,9 @@ export default function ItensTab({ ctx }) {
         {view === 'grade' && items.length > 0 && (
           <div className="item-grid">
             {items.map((it) => (
-              <button key={it.id} type="button" className="item-tile" onClick={() => setDetail(it.id)} aria-label={`${it.name}, quantidade ${it.qty}`}>
+              <button key={it.id} type="button" className="item-tile" onClick={() => setDetail(it.id)} aria-label={`${it.name}, quantidade ${fmtQty(it.qty)}`}>
                 <span className={'item-tile-img shape-' + (it.img_shape || 'quadrada')}>{it.img ? <img src={it.img} alt="" loading="lazy" /> : <span aria-hidden="true">🎒</span>}</span>
-                <span className="item-tile-qty">x{it.qty}</span>
+                <span className="item-tile-qty">x{fmtQty(it.qty)}</span>
                 <span className="item-tile-name">{it.name}</span>
               </button>
             ))}
@@ -79,7 +79,7 @@ export default function ItensTab({ ctx }) {
                 <div className="stack tight">
                   {itemText(it, true) || (
                     <>
-                      <h3>{it.name} <span className="badge">x{it.qty}</span></h3>
+                      <h3>{it.name} <span className="badge">x{fmtQty(it.qty)}</span></h3>
                       {it.desc ? <p className="small pre">{it.desc}</p> : <p className="muted small">Sem descrição.</p>}
                     </>
                   )}
@@ -102,7 +102,7 @@ export default function ItensTab({ ctx }) {
             <div className="grow">
               {itemText(it) || (
                 <>
-                  <b>{it.name}</b> <span className="badge">x{it.qty}</span>
+                  <b>{it.name}</b> <span className="badge">x{fmtQty(it.qty)}</span>
                   {it.desc && <p className="small pre">{it.desc}</p>}
                 </>
               )}
@@ -116,7 +116,7 @@ export default function ItensTab({ ctx }) {
             <h4>Novo item</h4>
             <div className="row wrap">
               <input placeholder="Nome" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-              <input type="number" min="1" style={{ width: 90 }} value={form.qty} onChange={(e) => setForm({ ...form, qty: Math.max(1, Number(e.target.value) || 1) })} />
+              <QtyInput live min={1} value={form.qty} onCommit={(n) => setForm((f) => ({ ...f, qty: n }))} aria-label="Quantidade do novo item" />
             </div>
             <textarea rows={2} placeholder="Descrição" value={form.desc} onChange={(e) => setForm({ ...form, desc: e.target.value })} />
             <div className="row wrap">
@@ -133,7 +133,7 @@ export default function ItensTab({ ctx }) {
         <p className="muted small">Gaste um item numa skill do mesmo rank (aba Skills → Evoluir) para subir o rank dela.</p>
         {evolutions.length === 0 && <Empty>Nenhum item de evolução.</Empty>}
         {evolutions.map((e) => (
-          <div key={e.id} className="skill">
+          <div key={e.id} className="skill item-row">
             <div className="grow">
               {master && editId === e.id ? (
                 <div className="item-edit stack tight">
@@ -143,18 +143,18 @@ export default function ItensTab({ ctx }) {
                 </div>
               ) : (
                 <>
-                  <b>{e.name}</b> <span className="badge">×{e.qty ?? 1}</span>
+                  <b>{e.name}</b> <span className="badge">×{fmtQty(e.qty ?? 1)}</span>
                   <div className="small">Rank {e.from} → {e.to}</div>
                   {e.description && <p className="small pre">{e.description}</p>}
                 </>
               )}
             </div>
             {master && (
-              <div className="col">
+              <div className="col item-controls">
                 <div className="row qty-row">
                   <button className="btn small" onClick={() => writeEvos(evolutions.map((x) => (x.id === e.id ? { ...x, qty: Math.max(0, (x.qty ?? 1) - 1) } : x)).filter((x) => x.qty > 0))}>-</button>
-                  <NumInput className="qty-input" value={e.qty ?? 1} live={false} aria-label={`Quantidade de ${e.name}`} title="Digite a quantidade e aperte Enter (0 remove)"
-                    onCommit={(n) => writeEvos(evolutions.map((x) => (x.id === e.id ? { ...x, qty: Math.max(0, n) } : x)).filter((x) => x.qty > 0))} />
+                  <QtyInput value={e.qty ?? 1} aria-label={`Quantidade de ${e.name}`} title="Digite a quantidade e aperte Enter (0 remove)"
+                    onCommit={(n) => writeEvos(evolutions.map((x) => (x.id === e.id ? { ...x, qty: n } : x)).filter((x) => x.qty > 0))} />
                   <button className="btn small" onClick={() => writeEvos(evolutions.map((x) => (x.id === e.id ? { ...x, qty: (x.qty ?? 1) + 1 } : x)))}>+</button>
                 </div>
                 {editId !== e.id && <button className="btn small" onClick={() => setEditId(e.id)}>✎ Editar</button>}
@@ -170,7 +170,7 @@ export default function ItensTab({ ctx }) {
             <div className="row wrap">
               <label className="inline">De <select value={eform.from} onChange={(e) => setEform({ ...eform, from: e.target.value })} style={{ width: 112 }}>{RANKS.map((r) => <option key={r}>{r}</option>)}</select></label>
               <label className="inline">Para <select value={eform.to} onChange={(e) => setEform({ ...eform, to: e.target.value })} style={{ width: 112 }}>{RANKS.map((r) => <option key={r}>{r}</option>)}</select></label>
-              <label className="inline">Qtd <input type="number" min="1" style={{ width: 112 }} value={eform.qty} onChange={(e) => setEform({ ...eform, qty: Math.max(1, Number(e.target.value) || 1) })} /></label>
+              <label className="inline">Qtd <QtyInput live min={1} value={eform.qty} onCommit={(n) => setEform((f) => ({ ...f, qty: n }))} /></label>
             </div>
             <button className="btn primary" onClick={() => { if (!eform.name.trim()) return; writeEvos([...evolutions, { id: uid(), ...eform, name: eform.name.trim(), description: '' }]) }}>Adicionar</button>
           </div>

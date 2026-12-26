@@ -193,6 +193,28 @@ function BarAmount({ label, onApply }) {
   )
 }
 
+/** Dano normal: gasta a Barreira primeiro e o resto sai da Vida. */
+function DamageRow({ shield, onDamage }) {
+  const [v, setV] = useState('')
+  const n = parseAmount(v)
+  const onShield = Math.min(shield, n)
+  const go = () => { if (n > 0) { onDamage(n); setV('') } }
+  return (
+    <div className="damage-row">
+      <label>Dano
+        <input value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') go() }}
+          inputMode="decimal" placeholder="Valor" aria-label="Dano recebido" />
+      </label>
+      <button type="button" className="btn danger" disabled={!n} onClick={go}>Aplicar dano</button>
+      <small className="muted">
+        {n > 0
+          ? [onShield > 0 && `Barreira −${fmtN(onShield)}`, n > onShield && `Vida −${fmtN(n - onShield)}`].filter(Boolean).join(' · ')
+          : 'Tira da Barreira primeiro e o resto da Vida. Se o golpe atravessa barreiras, use “Tirar” na Vida.'}
+      </small>
+    </div>
+  )
+}
+
 /** Escolhe uma magia ou estilo da ficha e desconta o custo da Magicula. */
 function UseSkill({ c, max, onUse }) {
   const list = ['magias', 'estilos'].flatMap((k) => (c.skills?.[k] || []).map((s) => ({ ...s, kind: k, ...skillCost(s.cost, max) }))).filter((s) => s.n > 0)
@@ -278,6 +300,19 @@ function Combate({ profile }) {
     setLog((l) => [{ id: uid(), text: `${charName(c)}: ${delta < 0 ? '−' : '+'}${fmtN(Math.abs(delta))} ${label}${why ? ` (${why})` : ''}` }, ...l].slice(0, 6))
   }
 
+  // dano normal: Barreira primeiro, depois Vida (as duas mudam juntas no servidor)
+  const damage = async (c, n) => {
+    const { data, error } = await supabase.rpc('master_damage', { p_char: c.id, p_amount: n })
+    if (error) {
+      setErr(/master_damage/.test(error.message) ? 'Rode de novo o arquivo sql/migracao-barreira.sql no Supabase para usar o botão de dano.' : error.message)
+      return
+    }
+    setErr('')
+    setAll((l) => l.map((x) => (x.id === c.id ? { ...x, bars: data.bars } : x)))
+    const parts = [data.barreira > 0 && `−${fmtN(data.barreira)} Barreira`, data.vida > 0 && `−${fmtN(data.vida)} Vida`].filter(Boolean)
+    setLog((l) => [{ id: uid(), text: `${charName(c)}: ${parts.join(' e ')} (dano ${fmtN(n)})` }, ...l].slice(0, 6))
+  }
+
   const ids = (st?.entries || []).map((e) => e.character_id).sort().join()
   useEffect(() => {
     if (!ids) { setFx([]); return undefined }
@@ -334,6 +369,7 @@ function Combate({ profile }) {
               <a className="btn small" href={'#/ficha/' + c.id}>Abrir</a>
               <button className="btn small" aria-label="Remover do combate" onClick={() => change((s) => ({ ...s, turn: Math.min(s.turn, Math.max(0, s.entries.length - 2)), entries: s.entries.filter((_, k) => k !== i) }))}>✕</button>
             </div>
+            <DamageRow shield={effectiveBars(c.bars, fx.filter((x) => x.character_id === c.id)).barreira.cur} onDamage={(n) => damage(c, n)} />
             <div className="combat-bars">
               {BARS.map((b) => (
                 <div key={b.key} className={`cbar tone-${b.tone}`}>

@@ -29,7 +29,7 @@ grant execute on function shop_overview(uuid) to authenticated;
 create or replace function buy_item(p_char uuid, p_item uuid, p_qty integer default 1) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
-  ch characters; it shop_items; sold int; mine int; cost bigint; per int; skey text; list jsonb; pl jsonb;
+  ch characters; it shop_items; sold int; mine int; cost bigint; per bigint; skey text; list jsonb; pl jsonb;
 begin
   if p_qty is null or p_qty < 1 or p_qty > 99 then raise exception 'Quantidade inválida'; end if;
   select * into ch from characters where id = p_char for update;
@@ -64,11 +64,11 @@ begin
       'rank', case when pl->>'rank' in ('F','E','D','C','B','A','S','Definitivo','Único','Divino') then pl->>'rank' else 'F' end, 'source', 'loja'));
     update characters set coins = coins - cost, skills = jsonb_set(skills, array[skey], list, true) where id = p_char;
   else
-    per := greatest(1, coalesce(nullif(pl->>'qty', '')::int, 1)) * p_qty;
+    per := greatest(1, coalesce(nullif(pl->>'qty', '')::bigint, 1)) * p_qty;
     list := coalesce(ch.data->'items', '[]'::jsonb);
     if exists (select 1 from jsonb_array_elements(list) x where lower(btrim(x->>'name')) = lower(btrim(it.name))) then
       list := (select jsonb_agg(case when lower(btrim(x->>'name')) = lower(btrim(it.name))
-                                     then jsonb_set(x, '{qty}', to_jsonb(coalesce(nullif(x->>'qty', '')::int, 1) + per)) else x end)
+                                     then jsonb_set(x, '{qty}', to_jsonb(coalesce(nullif(x->>'qty', '')::bigint, 1) + per)) else x end)
                  from jsonb_array_elements(list) x);
     else
       list := list || jsonb_build_array(jsonb_build_object('id', gen_random_uuid()::text, 'name', it.name, 'qty', per, 'desc', it.description, 'source', 'loja'));
@@ -121,11 +121,11 @@ begin
   pl := coalesce(pl, '{}'::jsonb);
   select * into cur from characters where id = p_char;
   if k = 'item' then
-    q := greatest(1, coalesce(nullif(pl->>'qty', '')::int, 1));
+    q := greatest(1, coalesce(nullif(pl->>'qty', '')::bigint, 1));
     list := coalesce(cur.data->'items', '[]'::jsonb);
     if exists (select 1 from jsonb_array_elements(list) x where lower(btrim(x->>'name')) = lower(btrim(nm))) then
       list := (select jsonb_agg(case when lower(btrim(x->>'name')) = lower(btrim(nm))
-                                     then jsonb_set(x, '{qty}', to_jsonb(coalesce(nullif(x->>'qty', '')::int, 1) + q)) else x end)
+                                     then jsonb_set(x, '{qty}', to_jsonb(coalesce(nullif(x->>'qty', '')::bigint, 1) + q)) else x end)
                  from jsonb_array_elements(list) x);
     else
       list := list || jsonb_build_array(jsonb_build_object('id', gen_random_uuid()::text, 'name', nm, 'qty', q, 'desc', coalesce(ds, ''), 'source', 'carta'));
@@ -160,7 +160,7 @@ begin
     list := coalesce(cur.master_data->'evolutions', '[]'::jsonb);
     if exists (select 1 from jsonb_array_elements(list) x where lower(btrim(x->>'name')) = lower(btrim(nm)) and x->>'from' = from_r and x->>'to' = to_r) then
       list := (select jsonb_agg(case when lower(btrim(x->>'name')) = lower(btrim(nm)) and x->>'from' = from_r and x->>'to' = to_r
-                                     then jsonb_set(x, '{qty}', to_jsonb(coalesce(nullif(x->>'qty', '')::int, 1) + 1)) else x end)
+                                     then jsonb_set(x, '{qty}', to_jsonb(coalesce(nullif(x->>'qty', '')::bigint, 1) + 1)) else x end)
                  from jsonb_array_elements(list) x);
     else
       list := list || jsonb_build_array(jsonb_build_object('id', gen_random_uuid()::text, 'name', nm, 'description', coalesce(ds, ''),

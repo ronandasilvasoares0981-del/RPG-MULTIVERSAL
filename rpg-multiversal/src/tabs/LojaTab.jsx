@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import CoinBar, { CoinBadge } from '../CoinBar'
 import { Empty, Section } from '../ui'
+import { fmtQty } from '../lib'
 import { skillKindLabel } from '../tarot'
 import { coinsText } from '../CoinBar'
 import CartasTab from './CartasTab'
@@ -23,7 +24,7 @@ export function ShopItem({ it, coins, canBuy, busy, onBuy }) {
       <div className="shop-body">
         <strong>{it.name}</strong>
         <div className="shop-tags">
-          <span className="chip">{it.kind === 'habilidade' ? `${skillKindLabel(pl.skill)} · Rank ${pl.rank || 'F'}` : `Item${pl.qty > 1 ? ` ×${pl.qty}` : ''}`}</span>
+          <span className="chip">{it.kind === 'habilidade' ? `${skillKindLabel(pl.skill)} · Rank ${pl.rank || 'F'}` : `Item${pl.qty > 1 ? ` ×${fmtQty(pl.qty)}` : ''}`}</span>
           {it.category && <span className="chip">{it.category}</span>}
           {left != null && <span className="chip">Restam {left}</span>}
           {it.max_per_player != null && <span className="chip">Seu limite: {Number(it.mine)}/{it.max_per_player}</span>}

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import { RANKS, resizeImage } from './lib'
 import ModsEditor from './ModsEditor'
-import { Empty, IconPicker, Section } from './ui'
+import { Empty, IconPicker, QtyInput, Section } from './ui'
 import { CoinInput, coinsText } from './CoinBar'
 import { PART_KINDS, REWARD_KINDS, RARITIES, SKILL_KINDS, cleanPayload, defaultWeight, rarityInfo, rewardSummary, roman } from './tarot'
 
@@ -14,7 +14,7 @@ export function PayloadFields({ kind, payload, onChange }) {
   const pl = payload || {}
   const set = (k, v) => onChange({ ...pl, [k]: v })
   if (kind === 'item') {
-    return <label className="inline">Quantidade <input type="number" min="1" style={{ width: 80 }} value={pl.qty ?? 1} onChange={(e) => set('qty', e.target.value)} /></label>
+    return <label className="inline">Quantidade <QtyInput live min={1} value={Number(pl.qty) || 1} onCommit={(n) => set('qty', n)} /></label>
   }
   if (kind === 'moedas') {
     return <label className="inline">Moedas <CoinInput value={pl.coins ?? 1} min={1} onChange={(v) => set('coins', v)} label="Moedas da recompensa" /></label>

@@ -1,5 +1,5 @@
 // Cartas de aposta: raridades, tipos de recompensa e helpers de exibição (o sorteio de verdade é feito no servidor).
-import { RANKS } from './lib'
+import { RANKS, fmtQty } from './lib'
 import { coinsText } from './coins'
 import { isAttrTarget, modLabel } from './bars'
 
@@ -89,7 +89,7 @@ export function rewardSummary(r) {
 /** Detalhe curto de uma recompensa aplicada (para o resultado) */
 export function partDetail(kind, pl = {}) {
   if (kind === 'evolucao') return `Rank ${pl.from || 'F'} → ${pl.to || 'E'}`
-  if (kind === 'item') return `×${pl.qty || 1}`
+  if (kind === 'item') return `×${fmtQty(pl.qty || 1)}`
   if (kind === 'moedas') return `+${coinsText(pl.coins || 0)}`
   if (kind === 'habilidade') return `${skillKindLabel(pl.skill)} · Rank ${pl.rank || 'F'}`
   if (kind === 'buff') return [pl.type === 'debuff' ? 'DEBUFF' : 'BUFF', modLabel({ mods: pl.mods })].filter(Boolean).join(' · ')

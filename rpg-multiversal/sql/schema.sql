@@ -341,11 +341,11 @@ begin
   pl := coalesce(pl, '{}'::jsonb);
   select * into cur from characters where id = p_char;
   if k = 'item' then
-    q := greatest(1, coalesce(nullif(pl->>'qty', '')::int, 1));
+    q := greatest(1, coalesce(nullif(pl->>'qty', '')::bigint, 1));
     list := coalesce(cur.data->'items', '[]'::jsonb);
     if exists (select 1 from jsonb_array_elements(list) x where lower(btrim(x->>'name')) = lower(btrim(nm))) then
       list := (select jsonb_agg(case when lower(btrim(x->>'name')) = lower(btrim(nm))
-                                     then jsonb_set(x, '{qty}', to_jsonb(coalesce(nullif(x->>'qty', '')::int, 1) + q)) else x end)
+                                     then jsonb_set(x, '{qty}', to_jsonb(coalesce(nullif(x->>'qty', '')::bigint, 1) + q)) else x end)
                  from jsonb_array_elements(list) x);
     else
       list := list || jsonb_build_array(jsonb_build_object('id', gen_random_uuid()::text, 'name', nm, 'qty', q, 'desc', coalesce(ds, ''), 'source', 'carta'));
@@ -380,7 +380,7 @@ begin
     list := coalesce(cur.master_data->'evolutions', '[]'::jsonb);
     if exists (select 1 from jsonb_array_elements(list) x where lower(btrim(x->>'name')) = lower(btrim(nm)) and x->>'from' = from_r and x->>'to' = to_r) then
       list := (select jsonb_agg(case when lower(btrim(x->>'name')) = lower(btrim(nm)) and x->>'from' = from_r and x->>'to' = to_r
-                                     then jsonb_set(x, '{qty}', to_jsonb(coalesce(nullif(x->>'qty', '')::int, 1) + 1)) else x end)
+                                     then jsonb_set(x, '{qty}', to_jsonb(coalesce(nullif(x->>'qty', '')::bigint, 1) + 1)) else x end)
                  from jsonb_array_elements(list) x);
     else
       list := list || jsonb_build_array(jsonb_build_object('id', gen_random_uuid()::text, 'name', nm, 'description', coalesce(ds, ''),
@@ -572,8 +572,8 @@ begin
       select jsonb_agg(case when s->>'id' = p_skill then jsonb_set(s, '{rank}', to_jsonb(to_r)) else s end)
       from jsonb_array_elements(skills->p_kind) s)),
     master_data = jsonb_set(master_data, '{evolutions}', coalesce((
-      select jsonb_agg(case when e->>'id' = p_item then jsonb_set(e, '{qty}', to_jsonb(coalesce(nullif(e->>'qty', '')::int, 1) - 1)) else e end)
-             filter (where not (e->>'id' = p_item and coalesce(nullif(e->>'qty', '')::int, 1) <= 1))
+      select jsonb_agg(case when e->>'id' = p_item then jsonb_set(e, '{qty}', to_jsonb(coalesce(nullif(e->>'qty', '')::bigint, 1) - 1)) else e end)
+             filter (where not (e->>'id' = p_item and coalesce(nullif(e->>'qty', '')::bigint, 1) <= 1))
       from jsonb_array_elements(master_data->'evolutions') e), '[]'::jsonb), true)
   where id = p_char;
   return jsonb_build_object('skill', p_skill, 'kind', p_kind, 'rank', to_r);
@@ -899,7 +899,7 @@ grant execute on function shop_overview(uuid) to authenticated;
 create or replace function buy_item(p_char uuid, p_item uuid, p_qty integer default 1) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
-  ch characters; it shop_items; sold int; mine int; cost bigint; per int; skey text; list jsonb; pl jsonb;
+  ch characters; it shop_items; sold int; mine int; cost bigint; per bigint; skey text; list jsonb; pl jsonb;
 begin
   if p_qty is null or p_qty < 1 or p_qty > 99 then raise exception 'Quantidade inválida'; end if;
   select * into ch from characters where id = p_char for update;
@@ -934,11 +934,11 @@ begin
       'rank', case when pl->>'rank' in ('F','E','D','C','B','A','S','Definitivo','Único','Divino') then pl->>'rank' else 'F' end, 'source', 'loja'));
     update characters set coins = coins - cost, skills = jsonb_set(skills, array[skey], list, true) where id = p_char;
   else
-    per := greatest(1, coalesce(nullif(pl->>'qty', '')::int, 1)) * p_qty;
+    per := greatest(1, coalesce(nullif(pl->>'qty', '')::bigint, 1)) * p_qty;
     list := coalesce(ch.data->'items', '[]'::jsonb);
     if exists (select 1 from jsonb_array_elements(list) x where lower(btrim(x->>'name')) = lower(btrim(it.name))) then
       list := (select jsonb_agg(case when lower(btrim(x->>'name')) = lower(btrim(it.name))
-                                     then jsonb_set(x, '{qty}', to_jsonb(coalesce(nullif(x->>'qty', '')::int, 1) + per)) else x end)
+                                     then jsonb_set(x, '{qty}', to_jsonb(coalesce(nullif(x->>'qty', '')::bigint, 1) + per)) else x end)
                  from jsonb_array_elements(list) x);
     else
       list := list || jsonb_build_array(jsonb_build_object('id', gen_random_uuid()::text, 'name', it.name, 'qty', per, 'desc', it.description, 'source', 'loja'));
@@ -1063,6 +1063,40 @@ begin
   update characters set bars = b where id = p_char;
   return b;
 end $$;
+
+-- Dano: gasta primeiro a Barreira e o que sobrar sai da Vida, tudo de uma vez. Só o mestre.
+-- Devolve as barras novas e quanto saiu de cada uma.
+create or replace function master_damage(p_char uuid, p_amount int) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  b jsonb; escudo int; vida int; vida_max int; na_barreira int; na_vida int;
+begin
+  if not is_master() then raise exception 'Só o mestre pode aplicar dano'; end if;
+  if coalesce(p_amount, 0) <= 0 then raise exception 'O dano precisa ser maior que zero'; end if;
+  select bars into b from characters where id = p_char for update;
+  if not found then raise exception 'Ficha não encontrada'; end if;
+  b := coalesce(b, '{}'::jsonb);
+
+  escudo := least(greatest(0, coalesce(nullif(b->'barreira'->>'cur', '')::numeric::int, 0)),
+                  bar_cap(p_char, 'barreira', coalesce(nullif(b->'barreira'->>'max', '')::numeric::int, 0)));
+  na_barreira := least(escudo, p_amount);
+  na_vida := p_amount - na_barreira;
+
+  if na_barreira > 0 then
+    b := jsonb_set(b, '{barreira}', b->'barreira' || jsonb_build_object('cur', escudo - na_barreira));
+  end if;
+  if na_vida > 0 then
+    vida_max := coalesce(nullif(b->'vida'->>'max', '')::numeric::int, 100);
+    vida := least(coalesce(nullif(b->'vida'->>'cur', '')::numeric::int, 0), bar_cap(p_char, 'vida', vida_max));
+    b := jsonb_set(b, '{vida}', coalesce(b->'vida', '{}'::jsonb)
+           || jsonb_build_object('cur', greatest(vida::bigint - na_vida, -999999), 'max', vida_max));
+  end if;
+
+  update characters set bars = b where id = p_char;
+  return jsonb_build_object('bars', b, 'barreira', na_barreira, 'vida', na_vida);
+end $$;
+revoke all on function master_damage(uuid, int) from public, anon;
+grant execute on function master_damage(uuid, int) to authenticated;
 
 -- Define um substatus (valor base). Só o mestre.
 create or replace function master_attr(p_char uuid, p_key text, p_value int) returns jsonb

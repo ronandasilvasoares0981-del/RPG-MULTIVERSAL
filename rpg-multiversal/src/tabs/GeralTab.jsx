@@ -8,7 +8,7 @@ import IdMini from '../IdMini'
 import LoreNote from '../LoreNote'
 import { Fx } from '../ui'
 import XpBar from '../XpBar'
-import { classText, isElement, subclassesOf } from '../lib'
+import { classText, fmtQty, isElement, subclassesOf } from '../lib'
 
 export default function GeralTab({ ctx }) {
   const { char, setCol, canEdit, master, effects, goto } = ctx
@@ -79,7 +79,7 @@ export default function GeralTab({ ctx }) {
       <div className="counters">
         {counters.filter(([k, , , n]) => k !== 'evolucoes' || n > 0).map(([k, label, ico, n, to]) => (
           <button type="button" key={k} className="counter" onClick={() => goto(to)}>
-            <img src={`/ui/${ico}.webp`} alt="" width="56" height="56" /><strong>{n}</strong><span>{label}</span>
+            <img src={`/ui/${ico}.webp`} alt="" width="56" height="56" /><strong>{fmtQty(n)}</strong><span>{label}</span>
           </button>
         ))}
       </div>

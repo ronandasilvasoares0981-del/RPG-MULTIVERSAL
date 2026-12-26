@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
-import { ATTR_GROUPS, TYPED_KINDS, rankClass, skillType, skillTypeName } from './lib'
+import { ATTR_GROUPS, TYPED_KINDS, fmtQty, rankClass, skillType, skillTypeName } from './lib'
 import LoreNote from './LoreNote'
 import { BARS, attrBonus, modLabel } from './bars'
 import { BarMeter } from './BarUI'
@@ -95,7 +95,7 @@ export default function ReadOnly({ token }) {
         {(d.items || []).length > 0 && (
           <section className="panel">
             <h3>Itens</h3>
-            {d.items.map((it) => <div key={it.id}><b>{it.name}</b> x{it.qty} <span className="muted small">{it.desc}</span></div>)}
+            {d.items.map((it) => <div key={it.id}><b>{it.name}</b> x{fmtQty(it.qty)}<span className="muted small">{it.desc}</span></div>)}
           </section>
         )}
 

@@ -1,5 +1,5 @@
-import { useId, useState } from 'react'
-import { FX_BUFF, FX_DEBUFF, fxLabel, npcLabel, npcType } from './lib'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { FX_BUFF, FX_DEBUFF, MAX_QTY, fmtQty, fxLabel, npcLabel, npcType } from './lib'
 
 const INT = /^\s*-?\d+\s*$/
 /**
@@ -21,6 +21,57 @@ export function NumInput({ value, onCommit, live = true, disabled, ...rest }) {
       onChange={(e) => { const s = e.target.value.replace(/[^\d-]/g, ''); setDraft(s); if (live) commit(s) }}
       onBlur={() => { if (draft !== null) { if (!live) commit(draft); setDraft(null) } }}
       onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setDraft(null); e.currentTarget.blur() } }}
+    />
+  )
+}
+
+/**
+ * Campo de quantidade: coloca os pontos de milhar enquanto digita (100.000.000.000).
+ * live: envia a cada número digitado; senão só ao sair do campo / Enter.
+ */
+export function QtyInput({ value, onCommit, live = false, min = 0, className = '', ...rest }) {
+  const [draft, setDraft] = useState(null)
+  const input = useRef(null)
+  const caret = useRef(null) // { right: algarismos à direita do cursor, forward: apagou com Delete }
+  const shown = draft ?? fmtQty(value)
+  const commit = (s) => {
+    const digits = s.replace(/\D/g, '')
+    if (!digits) return
+    const n = Math.min(MAX_QTY, Math.max(min, Number(digits)))
+    if (n !== value) onCommit(n)
+  }
+  // os pontos mudam o tamanho do texto: devolve o cursor ao mesmo algarismo
+  useLayoutEffect(() => {
+    if (!caret.current || !input.current) return
+    let { right } = caret.current
+    let pos = shown.length
+    while (right > 0 && pos > 0) { pos -= 1; if (shown[pos] !== '.') right -= 1 }
+    if (shown[pos - 1] === '.' && !caret.current.forward) pos -= 1 // apagar "em cima" de um ponto pula o ponto
+    caret.current = null
+    input.current.setSelectionRange(pos, pos)
+  })
+  return (
+    <input
+      {...rest}
+      ref={input}
+      className={('qty-input ' + className).trim()}
+      style={{ '--len': shown.length }}
+      type="text"
+      inputMode="numeric"
+      autoComplete="off"
+      value={shown}
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => {
+        const { value: text, selectionStart } = e.target
+        const digits = text.replace(/\D/g, '').slice(0, String(MAX_QTY).length)
+        // agrupa o texto sem virar número: trocar o "1" de 100.000.000 não apaga os zeros
+        const next = digits.replace(/\B(?=(\d{3})+$)/g, '.')
+        caret.current = { right: text.slice(selectionStart ?? text.length).replace(/\D/g, '').length, forward: e.nativeEvent.inputType === 'deleteContentForward' }
+        setDraft(next)
+        if (live) commit(next)
+      }}
+      onBlur={() => { if (draft !== null) { if (!live) commit(draft); setDraft(null) } }}
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setDraft(null) }}
     />
   )
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../supabase'
-import { RANKS, SKILL_TYPES, TYPED_KINDS, rankClass, skillType, skillTypeName, uid } from '../lib'
+import { RANKS, SKILL_TYPES, TYPED_KINDS, fmtQty, rankClass, skillType, skillTypeName, uid } from '../lib'
 import { Empty, Modal, Section } from '../ui'
 
 // as três categorias da tela "Escolha seu caminho" (a ordem é a das cartas)
@@ -185,7 +185,7 @@ function SkillList({ ctx, kind }) {
           <p className="muted small">Rank atual: <RankBadge rank={evoFor.rank} />. O item é consumido e não dá para desfazer.</p>
           {evos.filter((e) => (e.from || 'F') === (evoFor.rank || 'F')).map((e) => (
             <div key={e.id} className="skill">
-              <div className="grow"><b>{e.name}</b> <span className="badge">×{e.qty ?? 1}</span><div className="small">Rank {e.from} → {e.to}</div></div>
+              <div className="grow"><b>{e.name}</b> <span className="badge">×{fmtQty(e.qty ?? 1)}</span><div className="small">Rank {e.from} → {e.to}</div></div>
               <button className="btn small primary" onClick={() => evolve(evoFor, e)}>Usar</button>
             </div>
           ))}

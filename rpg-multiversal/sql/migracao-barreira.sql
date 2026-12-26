@@ -128,6 +128,40 @@ begin
   return b;
 end $$;
 
+-- Dano: gasta primeiro a Barreira e o que sobrar sai da Vida, tudo de uma vez. Só o mestre.
+-- Devolve as barras novas e quanto saiu de cada uma.
+create or replace function master_damage(p_char uuid, p_amount int) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  b jsonb; escudo int; vida int; vida_max int; na_barreira int; na_vida int;
+begin
+  if not is_master() then raise exception 'Só o mestre pode aplicar dano'; end if;
+  if coalesce(p_amount, 0) <= 0 then raise exception 'O dano precisa ser maior que zero'; end if;
+  select bars into b from characters where id = p_char for update;
+  if not found then raise exception 'Ficha não encontrada'; end if;
+  b := coalesce(b, '{}'::jsonb);
+
+  escudo := least(greatest(0, coalesce(nullif(b->'barreira'->>'cur', '')::numeric::int, 0)),
+                  bar_cap(p_char, 'barreira', coalesce(nullif(b->'barreira'->>'max', '')::numeric::int, 0)));
+  na_barreira := least(escudo, p_amount);
+  na_vida := p_amount - na_barreira;
+
+  if na_barreira > 0 then
+    b := jsonb_set(b, '{barreira}', b->'barreira' || jsonb_build_object('cur', escudo - na_barreira));
+  end if;
+  if na_vida > 0 then
+    vida_max := coalesce(nullif(b->'vida'->>'max', '')::numeric::int, 100);
+    vida := least(coalesce(nullif(b->'vida'->>'cur', '')::numeric::int, 0), bar_cap(p_char, 'vida', vida_max));
+    b := jsonb_set(b, '{vida}', coalesce(b->'vida', '{}'::jsonb)
+           || jsonb_build_object('cur', greatest(vida::bigint - na_vida, -999999), 'max', vida_max));
+  end if;
+
+  update characters set bars = b where id = p_char;
+  return jsonb_build_object('bars', b, 'barreira', na_barreira, 'vida', na_vida);
+end $$;
+revoke all on function master_damage(uuid, int) from public, anon;
+grant execute on function master_damage(uuid, int) to authenticated;
+
 revoke all on function sys_card_buff(uuid, uuid, text, text, jsonb, text) from public, anon, authenticated;
 revoke all on function bar_pct_eff(jsonb, text, uuid) from public, anon, authenticated;
 grant execute on function get_character_by_token(text) to anon, authenticated;
