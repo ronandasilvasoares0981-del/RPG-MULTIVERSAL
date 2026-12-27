@@ -255,6 +255,9 @@ function Combate({ profile }) {
   const [fx, setFx] = useState([])
   const [showStats, setShowStats] = useState(() => { try { return localStorage.getItem('rpgm:combat-stats') !== '0' } catch { return true } })
   useEffect(() => { try { localStorage.setItem('rpgm:combat-stats', showStats ? '1' : '0') } catch { /* ignora */ } }, [showStats])
+  // quem aparece na lista de adicionar: todos, players, npc, monstro ou boss
+  const [who, setWho] = useState(() => { try { return localStorage.getItem('rpgm:combat-who') || 'todos' } catch { return 'todos' } })
+  useEffect(() => { try { localStorage.setItem('rpgm:combat-who', who) } catch { /* ignora */ } }, [who])
 
   const loadChars = useCallback(() => {
     supabase.from('characters').select('id,data,bars,is_npc,master_data,skills').then(({ data }) => setAll(data || []))
@@ -340,6 +343,13 @@ function Combate({ profile }) {
   if (!st) return <p className="muted">Carregando…</p>
   const byId = new Map(all.map((c) => [c.id, c]))
   const inCombat = new Set(st.entries.map((e) => e.character_id))
+  const options = all
+    .filter((c) => !inCombat.has(c.id) && (who === 'todos' || (who === 'players' ? !c.is_npc : npcType(c) === who)))
+    .sort((a, b) => charName(a).localeCompare(charName(b), 'pt-BR'))
+  const addAll = (list) => change((s) => {
+    const has = new Set(s.entries.map((e) => e.character_id))
+    return { ...s, entries: [...s.entries, ...list.filter((c) => !has.has(c.id)).map((c) => ({ character_id: c.id, init: 0, name: c.data?.name || '' }))] }
+  })
   const next = (dir) => change((s) => {
     const n = s.entries.length
     if (!n) return s
@@ -358,10 +368,20 @@ function Combate({ profile }) {
         <button className="btn" onClick={() => change((s) => ({ ...s, turn: 0, entries: s.entries.slice().sort((a, b) => (b.init || 0) - (a.init || 0)) }))}>Ordenar por iniciativa</button>
         <label className="inline combat-toggle"><input type="checkbox" checked={showStats} onChange={(e) => setShowStats(e.target.checked)} /> Status e substatus</label>
         <button className="btn danger" onClick={() => { if (confirm('Zerar o combate?')) change(() => ({ round: 1, turn: 0, entries: [] })) }}>Zerar</button>
-        <select value="" style={{ width: 'auto' }} onChange={(e) => { const id = e.target.value; const c = all.find((x) => x.id === id); if (id) change((s) => ({ ...s, entries: [...s.entries, { character_id: id, init: 0, name: c?.data?.name || '' }] })) }} aria-label="Adicionar ao combate">
-          <option value="">+ Adicionar ao combate…</option>
-          {all.filter((c) => !inCombat.has(c.id)).map((c) => <option key={c.id} value={c.id}>{charName(c)}{c.is_npc ? ` (${NPC_TYPES.find(([k]) => k === npcType(c))?.[1]})` : ''}</option>)}
-        </select>
+        <div className="row wrap combat-add">
+          <select value="" style={{ width: 'auto' }} onChange={(e) => { const c = all.find((x) => x.id === e.target.value); if (c) addAll([c]) }} aria-label="Adicionar ao combate">
+            <option value="">+ Adicionar…</option>
+            {options.map((c) => <option key={c.id} value={c.id}>{charName(c)}{c.is_npc ? ` (${NPC_TYPES.find(([k]) => k === npcType(c))?.[1]})` : ''}</option>)}
+          </select>
+          <select value={who} style={{ width: 'auto' }} onChange={(e) => setWho(e.target.value)} aria-label="Quem aparece na lista">
+            <option value="todos">Todos</option>
+            <option value="players">Só players</option>
+            <option value="npc">Só NPCs</option>
+            <option value="monstro">Só monstros</option>
+            <option value="boss">Só bosses</option>
+          </select>
+          {who === 'players' && <button type="button" className="btn" disabled={!options.length} onClick={() => addAll(options)}>+ Todos os players</button>}
+        </div>
       </div>
       {err && <p className="notice">{err}</p>}
       {log.length > 0 && (
