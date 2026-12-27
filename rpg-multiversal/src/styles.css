@@ -440,13 +440,14 @@ label.check { display: flex; gap: 8px; align-items: center; padding: 6px 0; }
 .attr-tile { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); }
 .attr-tile h4 { margin: 0 0 2px; display: flex; align-items: center; gap: 6px; }
 .attr-row {
-  display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 8px; font: inherit; color: var(--text); text-align: left;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; width: 100%; padding: 6px 8px; font: inherit; color: var(--text); text-align: left;
   background: rgba(0, 0, 0, 0.28); border: 1px solid var(--line); border-radius: 10px; cursor: pointer;
 }
 .attr-row:disabled { cursor: default; opacity: 0.85; }
 .attr-row:hover:not(:disabled) { border-color: var(--gold); }
-.attr-row span { flex: 1; min-width: 0; font-size: 0.82rem; color: var(--muted); }
-.attr-row strong { color: var(--gold); font-size: 1.05rem; }
+/* o nome nunca fica embaixo do número: se não couber na linha, o número desce */
+.attr-row span { flex: 1 1 auto; font-size: 0.82rem; color: var(--muted); }
+.attr-row strong { margin-left: auto; color: var(--gold); font-size: 1.05rem; white-space: nowrap; }
 .attr-row em { font-style: normal; font-weight: 700; font-size: 0.8rem; padding: 1px 7px; border-radius: 999px; border: 1px solid; }
 .attr-row em.buff { color: #9af0c8; border-color: rgba(61, 220, 151, 0.55); background: rgba(61, 220, 151, 0.12); }
 .attr-row em.debuff { color: #ffb0b8; border-color: rgba(255, 77, 94, 0.55); background: rgba(255, 77, 94, 0.12); }
@@ -590,10 +591,10 @@ label.check span { flex: 1; }
 .ms-group { padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); display: grid; gap: 8px; align-content: start; }
 .ms-group h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 2px; }
 .ms-group h4 small { margin-left: auto; font-weight: 400; }
-.ms-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 58px auto; align-items: center; gap: 6px; }
+.ms-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 6px; }
 .ms-val.saving { opacity: 0.6; }
 .ms-row .btn { min-width: 40px; }
-.ms-val { text-align: center; font-weight: 700; padding: 6px 4px; }
+.ms-val { width: max(58px, calc(var(--len, 1) * 1ch + 14px)); min-width: 0; text-align: center; font-weight: 700; padding: 6px 4px; }
 .ms-bonus { grid-column: 1 / -1; font-size: 0.75rem; color: var(--muted); }
 .ms-bonus:empty { display: none; }
 .ms-bonus.up { color: #7fd69a; }
@@ -606,7 +607,7 @@ label.check span { flex: 1; }
 .attr-total strong { min-width: 28px; text-align: center; color: var(--gold); font-size: 0.95rem; }
 .attr-tile h4 { flex-wrap: wrap; row-gap: 4px; min-width: 0; }
 .attr-total { min-width: 0; }
-.attr-total input { width: 52px; flex: 0 0 auto; }
+.attr-total input { width: max(52px, calc(var(--len, 1) * 1ch + 16px)); max-width: 100%; flex: 0 1 auto; }
 
 /* rótulo do campo numérico (Num) */
 .field > span > label { cursor: pointer; }

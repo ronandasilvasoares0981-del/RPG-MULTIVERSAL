@@ -75,6 +75,8 @@ export function resizeImage(file, max = 900) {
 /** Quantidade com pontos de milhar: 34500000 → "34.500.000". */
 export const MAX_QTY = 999999999999999
 export const fmtQty = (n) => (Math.trunc(Number(n)) || 0).toLocaleString('pt-BR')
+/** Põe os pontos em todos os números de um texto: "Força (2850000) = 2850012" → "Força (2.850.000) = 2.850.012". */
+export const dotText = (t) => String(t ?? '').replace(/\d{4,}/g, (n) => n.replace(/\B(?=(\d{3})+$)/g, '.'))
 
 export const charName = (c) => c?.data?.name || 'Sem nome'
 

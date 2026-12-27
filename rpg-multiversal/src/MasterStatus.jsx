@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase'
-import { ATTR_GROUPS, charName, npcLabel } from './lib'
+import { ATTR_GROUPS, charName, fmtQty, npcLabel } from './lib'
 import { attrBonus } from './bars'
 import { Empty, NumInput, Section } from './ui'
 
@@ -85,7 +85,7 @@ export default function MasterStatus() {
             const total = g.fields.reduce((a, [k]) => a + (Number(attrs[k]) || 0) + (bonus[k] || 0), 0)
             return (
               <div key={g.title} className="ms-group">
-                <h4><img className="attr-ico" src={`/attrs/${g.icon}.webp`} alt="" /> {g.title} <small className="muted">total {total}</small></h4>
+                <h4><img className="attr-ico" src={`/attrs/${g.icon}.webp`} alt="" /> {g.title} <small className="muted">total {fmtQty(total)}</small></h4>
                 {g.fields.map(([k, l]) => (
                   <div key={k} className="ms-row">
                     <span className="ms-name">{l}</span>
@@ -93,7 +93,7 @@ export default function MasterStatus() {
                     <NumInput live={false} className={'ms-val' + (busy[k] ? ' saving' : '')} value={Number(attrs[k]) || 0} onCommit={(v) => setVal(k, v)} aria-label={`${l} (valor base)`} />
                     <button type="button" className="btn small primary" onClick={() => add(k, 1)} aria-label={`Dar 1 ponto em ${l}`}>+1</button>
                     <span className={'ms-bonus' + (bonus[k] ? (bonus[k] > 0 ? ' up' : ' down') : '')} title="Bônus de estados (buff/debuff)">
-                      {bonus[k] ? `${bonus[k] > 0 ? '+' : ''}${bonus[k]} buff` : ''}
+                      {bonus[k] ? `${bonus[k] > 0 ? '+' : ''}${fmtQty(bonus[k])} buff` : ''}
                     </span>
                   </div>
                 ))}

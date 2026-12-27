@@ -1,6 +1,6 @@
 import { attrBonus } from './bars'
 import { attrExpr } from './dice'
-import { ATTR_GROUPS } from './lib'
+import { ATTR_GROUPS, fmtQty } from './lib'
 import { NumInput } from './ui'
 
 /**
@@ -24,7 +24,7 @@ export default function AttrTiles({ ctx }) {
               <span>Total</span>
               {canEdit
                 ? <NumInput live={false} value={Number(totals[g.icon]) || 0} onCommit={(v) => setTotal(g.icon, v)} aria-label={`Total de ${g.title}`} />
-                : <strong>{Number(totals[g.icon]) || 0}</strong>}
+                : <strong>{fmtQty(totals[g.icon])}</strong>}
             </label>
           </h4>
           {g.fields.map(([k, l]) => {
@@ -32,8 +32,8 @@ export default function AttrTiles({ ctx }) {
             return (
               <button type="button" key={k} className="attr-row" disabled={!canEdit} onClick={() => doRoll(attrExpr(k), l)} title={`Rolar 1d20 + ${l}`}>
                 <span>{l}</span>
-                <strong>{attrs[k] ?? 0}</strong>
-                {b !== 0 && <em className={b > 0 ? 'buff' : 'debuff'} title="Bônus de estado">{b > 0 ? '+' : '−'}{Math.abs(b)}</em>}
+                <strong>{fmtQty(attrs[k])}</strong>
+                {b !== 0 && <em className={b > 0 ? 'buff' : 'debuff'} title="Bônus de estado">{b > 0 ? '+' : '−'}{fmtQty(Math.abs(b))}</em>}
                 <i aria-hidden="true">🎲</i>
               </button>
             )

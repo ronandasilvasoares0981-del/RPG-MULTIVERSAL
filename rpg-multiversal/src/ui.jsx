@@ -1,35 +1,12 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { FX_BUFF, FX_DEBUFF, MAX_QTY, fmtQty, fxLabel, npcLabel, npcType } from './lib'
 
-const INT = /^\s*-?\d+\s*$/
 /**
- * Campo numérico que aceita apagar e digitar negativo sem "pular" para 0.
- * live: envia a cada número válido digitado; senão só ao sair do campo / Enter.
- */
-export function NumInput({ value, onCommit, live = true, disabled, ...rest }) {
-  const [draft, setDraft] = useState(null)
-  const commit = (s) => { if (INT.test(s)) { const n = parseInt(s, 10); if (n !== Number(value)) onCommit(n) } }
-  return (
-    <input
-      {...rest}
-      type="text"
-      inputMode="numeric"
-      autoComplete="off"
-      disabled={disabled}
-      value={draft ?? String(value ?? 0)}
-      onFocus={(e) => e.target.select()}
-      onChange={(e) => { const s = e.target.value.replace(/[^\d-]/g, ''); setDraft(s); if (live) commit(s) }}
-      onBlur={() => { if (draft !== null) { if (!live) commit(draft); setDraft(null) } }}
-      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setDraft(null); e.currentTarget.blur() } }}
-    />
-  )
-}
-
-/**
- * Campo de quantidade: coloca os pontos de milhar enquanto digita (100.000.000.000).
+ * Campo de número: coloca os pontos de milhar enquanto digita (100.000.000.000).
+ * Aceita apagar tudo sem "pular" para 0 e, se min for negativo, aceita o sinal de menos.
  * live: envia a cada número digitado; senão só ao sair do campo / Enter.
  */
-export function QtyInput({ value, onCommit, live = false, min = 0, className = '', ...rest }) {
+function DotInput({ value, onCommit, live, min, ...rest }) {
   const [draft, setDraft] = useState(null)
   const input = useRef(null)
   const caret = useRef(null) // { right: algarismos à direita do cursor, forward: apagou com Delete }
@@ -37,15 +14,15 @@ export function QtyInput({ value, onCommit, live = false, min = 0, className = '
   const commit = (s) => {
     const digits = s.replace(/\D/g, '')
     if (!digits) return
-    const n = Math.min(MAX_QTY, Math.max(min, Number(digits)))
-    if (n !== value) onCommit(n)
+    const n = Math.min(MAX_QTY, Math.max(min, s.startsWith('-') ? -Number(digits) : Number(digits)))
+    if (n !== Number(value)) onCommit(n)
   }
   // os pontos mudam o tamanho do texto: devolve o cursor ao mesmo algarismo
   useLayoutEffect(() => {
     if (!caret.current || !input.current) return
     let { right } = caret.current
     let pos = shown.length
-    while (right > 0 && pos > 0) { pos -= 1; if (shown[pos] !== '.') right -= 1 }
+    while (right > 0 && pos > 0) { pos -= 1; if (/\d/.test(shown[pos])) right -= 1 }
     if (shown[pos - 1] === '.' && !caret.current.forward) pos -= 1 // apagar "em cima" de um ponto pula o ponto
     caret.current = null
     input.current.setSelectionRange(pos, pos)
@@ -54,7 +31,6 @@ export function QtyInput({ value, onCommit, live = false, min = 0, className = '
     <input
       {...rest}
       ref={input}
-      className={('qty-input ' + className).trim()}
       style={{ '--len': shown.length }}
       type="text"
       inputMode="numeric"
@@ -65,7 +41,7 @@ export function QtyInput({ value, onCommit, live = false, min = 0, className = '
         const { value: text, selectionStart } = e.target
         const digits = text.replace(/\D/g, '').slice(0, String(MAX_QTY).length)
         // agrupa o texto sem virar número: trocar o "1" de 100.000.000 não apaga os zeros
-        const next = digits.replace(/\B(?=(\d{3})+$)/g, '.')
+        const next = (min < 0 && text.trim().startsWith('-') ? '-' : '') + digits.replace(/\B(?=(\d{3})+$)/g, '.')
         caret.current = { right: text.slice(selectionStart ?? text.length).replace(/\D/g, '').length, forward: e.nativeEvent.inputType === 'deleteContentForward' }
         setDraft(next)
         if (live) commit(next)
@@ -75,6 +51,12 @@ export function QtyInput({ value, onCommit, live = false, min = 0, className = '
     />
   )
 }
+
+/** Número da ficha (substatus, totais, barras): aceita negativo e, por padrão, envia enquanto digita. */
+export const NumInput = ({ live = true, ...props }) => <DotInput {...props} live={live} min={-MAX_QTY} />
+
+/** Quantidade de itens: nunca negativa, e o campo cresce junto com o número. */
+export const QtyInput = ({ live = false, min = 0, className = '', ...props }) => <DotInput {...props} live={live} min={min} className={('qty-input ' + className).trim()} />
 
 export function Field({ label, value, onChange, locked, textarea, type = 'text', placeholder, rows = 3, lockNote }) {
   return (
@@ -102,7 +84,7 @@ export function Num({ label, value, onChange, locked, lockNote }) {
         {lockNote && <em title="Só o mestre edita"> 🔒</em>}
       </span>
       {locked ? (
-        <input id={id} type="text" value={value ?? 0} disabled />
+        <input id={id} type="text" value={fmtQty(value)} disabled />
       ) : (
         <span className="num-step">
           <button type="button" className="btn small" onClick={() => onChange((Number(value) || 0) - 1)} aria-label={`${label} menos 1`}>−</button>

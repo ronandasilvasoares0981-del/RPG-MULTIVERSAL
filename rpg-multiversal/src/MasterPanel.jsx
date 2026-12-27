@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
-import { charName, defaultData, uid, classText, npcType, NPC_TYPES } from './lib'
+import { charName, defaultData, dotText, uid, classText, npcType, NPC_TYPES } from './lib'
 import { Empty, Modal, NpcBadge, Section } from './ui'
 import { BARS, barOf, effectiveBars } from './bars'
 import CardEditor from './CardEditor'
@@ -136,8 +136,8 @@ function Rolagens() {
       {rolls.length === 0 && <Empty>Ninguém rolou ainda.</Empty>}
       {rolls.map((r) => (
         <div key={r.id} className="roll">
-          <b>{names[r.character_id] || '…'}</b> rolou <b>{r.total}</b> <span className="muted">{r.expr}</span>{' '}
-          <span className="small">{r.detail?.text || (r.detail?.dice ? `[${r.detail.dice.join(', ')}]` : '')}</span>{r.detail?.crit && <em> {r.detail.crit === 'crit' ? 'CRÍTICO' : 'FALHA CRÍTICA'}</em>}
+          <b>{names[r.character_id] || '…'}</b> rolou <b>{fmtN(r.total)}</b> <span className="muted">{r.expr}</span>{' '}
+          <span className="small">{dotText(r.detail?.text || (r.detail?.dice ? `[${r.detail.dice.join(', ')}]` : ''))}</span>{r.detail?.crit && <em> {r.detail.crit === 'crit' ? 'CRÍTICO' : 'FALHA CRÍTICA'}</em>}
           {r.label && <em> — {r.label}</em>}
           <span className="muted small right">{new Date(r.created_at).toLocaleString('pt-BR')}</span>
         </div>

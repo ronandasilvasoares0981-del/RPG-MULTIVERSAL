@@ -50,7 +50,7 @@ export default function ReadOnly({ token }) {
         {c.data?.totals && Object.values(c.data.totals).some((v) => Number(v)) && (
           <section className="panel row wrap">
             {ATTR_GROUPS.map((g) => (
-              <span key={g.icon} className="chip"><img className="attr-ico" src={`/attrs/${g.icon}.webp`} alt="" /> {g.title}: <b>{Number(c.data.totals[g.icon]) || 0}</b></span>
+              <span key={g.icon} className="chip"><img className="attr-ico" src={`/attrs/${g.icon}.webp`} alt="" /> {g.title}: <b>{fmtQty(c.data.totals[g.icon])}</b></span>
             ))}
           </section>
         )}
@@ -63,7 +63,7 @@ export default function ReadOnly({ token }) {
               return (
                 <div key={g.title} className="attr-group">
                   <h4><img className="attr-ico" src={`/attrs/${g.icon}.webp`} alt="" /> {g.title}</h4>
-                  {rows.map(([k, l]) => <div key={k} className="row between"><span>{l}</span><b className={bonus[k] > 0 ? 'bonus-up' : 'bonus-down'}>{bonus[k] > 0 ? '+' : '−'}{Math.abs(bonus[k])}</b></div>)}
+                  {rows.map(([k, l]) => <div key={k} className="row between"><span>{l}</span><b className={bonus[k] > 0 ? 'bonus-up' : 'bonus-down'}>{bonus[k] > 0 ? '+' : '−'}{fmtQty(Math.abs(bonus[k]))}</b></div>)}
                 </div>
               )
             })}
