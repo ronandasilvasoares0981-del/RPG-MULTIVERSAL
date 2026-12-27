@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../supabase'
-import { ATTR_GROUPS, GUILD_RANKS, RANKS, isElement, rankClass, resizeImage, subclassesOf, uid } from '../lib'
+import { ATTR_GROUPS, GUILD_RANKS, RANKS, fmtQty, isElement, rankClass, resizeImage, subclassesOf, uid, xpForLevel } from '../lib'
 import { Field, Num, Section } from '../ui'
 import AttrTiles from '../AttrTiles'
 import XpBar from '../XpBar'
@@ -98,13 +98,13 @@ export default function FichaTab({ ctx }) {
 
       <Section title="Reservado ao mestre">
         <div className="grid three levels">
-          <Num label="Level" value={m.level} onChange={(v) => setM('level', v)} locked={!master} lockNote />
+          <Num label="Level" value={m.level} onChange={(v) => setCol('master_data', (cur) => ({ ...cur, level: v, xp_next: xpForLevel(v) }))} locked={!master} lockNote />
           <Num label="Level da Classe" value={m.class_level} onChange={(v) => setM('class_level', v)} locked={!master} lockNote />
         </div>
         <Subclasses d={d} m={m} master={master} setCol={setCol} />
         <div className="grid two">
           <Num label="XP atual" value={m.xp} onChange={(v) => setM('xp', Math.max(0, v))} locked={!master} lockNote />
-          <Num label="XP para o próximo level" value={m.xp_next} onChange={(v) => setM('xp_next', Math.max(0, v))} locked={!master} lockNote />
+          <Num label="XP para o próximo level (automático)" value={fmtQty(xpForLevel(m.level))} locked />
         </div>
         <div className="grid two">
           <Field label="Guilda" value={m.guild} onChange={(v) => setM('guild', v)} locked={!master} lockNote placeholder="Ex.: Guilda dos Aventureiros de Blumund" />

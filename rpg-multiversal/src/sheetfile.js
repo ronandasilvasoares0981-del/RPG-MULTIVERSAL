@@ -1,7 +1,7 @@
 // Arquivo da ficha (exportar / importar JSON).
 // No arquivo, as barras usam os nomes que aparecem na tela: vida, sanidade, magicula, barreira.
 // Por dentro a Magicula continua guardada em bars.stamina (nome antigo da coluna).
-import { ATTRS, RANKS, SKILL_TYPES, defaultData, fmtQty, uid } from './lib'
+import { ATTRS, RANKS, SKILL_TYPES, defaultData, fmtQty, uid, xpForLevel } from './lib'
 import { BARS, barOf } from './bars'
 
 const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o)
@@ -28,7 +28,7 @@ const HELP = {
 export function exportSheet(char) {
   const bars = {}
   BARS.forEach((b) => { bars[FILE_BARS[b.key][0]] = barOf(char.bars, b.key) })
-  return JSON.stringify({ app: 'rpg-multiversal', v: 2, _ajuda: HELP, data: char.data, master_data: char.master_data, bars, skills: char.skills }, null, 2)
+  return JSON.stringify({ app: 'rpg-multiversal', v: 2, _ajuda: HELP, data: char.data, master_data: { ...char.master_data, xp_next: xpForLevel(char.master_data?.level) }, bars, skills: char.skills }, null, 2)
 }
 
 /** Número do arquivo: aceita 30450, "30450" e "30.450". Devolve null se não for número. */
@@ -122,6 +122,7 @@ function readSkills(file, current, warn) {
 function readMaster(file, warn) {
   const out = { ...file }
   ;['level', 'class_level', 'xp', 'xp_next'].forEach((k) => { if (out[k] !== undefined) out[k] = num(out[k]) ?? 0 })
+  out.xp_next = xpForLevel(out.level) // o XP do próximo level vem sempre da tabela
   if (Array.isArray(out.subclasses)) {
     out.subclasses = withIds(out.subclasses).map((s) => ({ ...s, name: String(s.name ?? ''), level: num(s.level) ?? 0, rank: readRank(s.rank, s.name, '', warn) }))
   }

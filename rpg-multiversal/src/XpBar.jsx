@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { xpInfo } from './lib'
+import { fmtQty, xpForLevel, xpInfo } from './lib'
 
 /** Barra de XP. O mestre dá XP e sobe o level; o player só vê. */
 export default function XpBar({ m, master, onChange, compact }) {
@@ -12,12 +12,15 @@ export default function XpBar({ m, master, onChange, compact }) {
     onChange({ xp: Math.max(0, xp + n) })
     setGain('')
   }
-  const levelUp = () => onChange({ level: (Number(m?.level) || 1) + 1, xp: Math.max(0, xp - next) })
+  const levelUp = () => {
+    const level = (Number(m?.level) || 1) + 1
+    onChange({ level, xp: Math.max(0, xp - next), xp_next: xpForLevel(level) })
+  }
   return (
     <div className={'xp' + (compact ? ' xp-compact' : '')}>
       <div className="xp-top">
         <span>XP · Nv {m?.level ?? 1}</span>
-        <strong>{next > 0 ? `${xp} / ${next}` : `${xp}`}</strong>
+        <strong>{fmtQty(xp)} / {fmtQty(next)}</strong>
       </div>
       <div className="xp-track" role="meter" aria-label="Experiência" aria-valuemin={0} aria-valuemax={next || 0} aria-valuenow={xp}>
         <i style={{ width: `${pct}%` }} />

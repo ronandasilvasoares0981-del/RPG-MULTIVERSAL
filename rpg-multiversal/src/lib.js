@@ -174,10 +174,19 @@ export const classText = (d, m) => {
 }
 /** Subclasse de elemento ("Elemento Fogo"): aparece no grupo Elementos. */
 export const isElement = (name) => /element/i.test(String(name || ''))
-/** XP: master_data.xp (atual) e master_data.xp_next (quanto falta para o próximo level). */
+/** Tabela de XP da mesa: XP para sair deste level. Depois do 100, segue o mesmo ritmo (+20 a cada level). */
+const XP_1_A_9 = [500, 1630, 2770, 3900, 5030, 6160, 7300, 8430, 9560]
+export const xpForLevel = (level) => {
+  const n = Math.max(1, Math.trunc(Number(level)) || 1)
+  if (n <= 9) return XP_1_A_9[n - 1]
+  if (n <= 19) return 9560 + 744 * (n - 9)
+  const k = n - 19
+  return 17000 + 744 * k + 10 * k * (k + 1)
+}
+/** XP: master_data.xp (atual) e o XP do próximo level, sempre pela tabela (o master_data.xp_next antigo não conta mais). */
 export const xpInfo = (m) => {
   const xp = Math.max(0, Number(m?.xp) || 0)
-  const next = Math.max(0, Number(m?.xp_next) || 0)
+  const next = xpForLevel(m?.level)
   const pct = next > 0 ? Math.min(100, Math.round((xp / next) * 100)) : 0
   return { xp, next, pct, ready: next > 0 && xp >= next }
 }
