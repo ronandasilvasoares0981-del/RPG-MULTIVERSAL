@@ -5,6 +5,7 @@ import { Empty, Modal, NpcBadge, Section } from './ui'
 import { BARS, barOf, effectiveBars } from './bars'
 import { SheetNumbers, SheetSort, sortSheets, useSheetSort } from './SheetSort'
 import AdaptModal from './AdaptModal'
+import { isBossAdaptive } from './bosses'
 import { isAdaptive } from './monsters'
 import CardEditor from './CardEditor'
 import MasterShop from './MasterShop'
@@ -99,7 +100,7 @@ function Fichas({ profile }) {
           </div>
           <div className="col">
             <a className="btn small" href={'#/ficha/' + c.id}>Abrir</a>
-            {c.is_npc && isAdaptive(c) && <button className="btn small primary" onClick={() => setAdapt(c)}>Adaptar</button>}
+            {c.is_npc && (isAdaptive(c) || isBossAdaptive(c)) && <button className="btn small primary" onClick={() => setAdapt(c)}>Adaptar</button>}
             {c.is_npc && <button className="btn small" onClick={() => openShare(c)}>Compartilhar</button>}
             <button className="btn small danger" onClick={() => del(c)}>Apagar</button>
           </div>
