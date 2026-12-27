@@ -28,6 +28,7 @@
         }
         function show(why) {
           if (window.__rpgmMounted) return
+          try { localStorage.setItem('rpgm:bootfail', why) } catch (e) {} // o registro de erros conta isto na próxima vez que abrir
           var root = document.getElementById('root')
           root.innerHTML = '<div id="boot"><div class="box"><strong>⚔ RPG Multiversal</strong><span>O site não carregou.</span><small>' + why + '</small><button type="button" id="boot-fix">Recarregar e limpar o cache do app</button><small>Isso não apaga fichas: elas ficam salvas no servidor.</small></div></div>'
           document.getElementById('boot-fix').onclick = fix

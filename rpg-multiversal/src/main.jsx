@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client'
 import App from './App'
 import './styles.css'
 import { registerSW } from 'virtual:pwa-register'
+import { logError, watchErrors } from './errlog'
+
+watchErrors()
 
 // Atualização do site: quando a Vercel publica uma versão nova, mostra um aviso para recarregar.
 const updateSW = registerSW({
@@ -51,7 +54,7 @@ async function clearAppCache() {
 class Guard extends React.Component {
   state = { err: null }
   static getDerivedStateFromError(err) { return { err } }
-  componentDidCatch(err) { console.error(err) }
+  componentDidCatch(err, info) { console.error(err); logError('tela', err, info?.componentStack) }
   render() {
     if (!this.state.err) return this.props.children
     return (
