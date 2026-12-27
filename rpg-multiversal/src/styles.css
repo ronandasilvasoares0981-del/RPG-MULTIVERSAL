@@ -383,7 +383,9 @@ label.check { display: flex; gap: 8px; align-items: center; padding: 6px 0; }
 .combat-head { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; } .combat-head .mini { flex: 0 0 90px; }
 .combat-bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
 .cbar { display: flex; flex-direction: column; gap: 4px; } .cbar > span { font-size: 0.8rem; color: var(--muted); }
-.cbar-ctl { display: flex; align-items: center; gap: 4px; } .cbar-ctl strong { min-width: 64px; text-align: center; }
+/* o número fica na linha de cima: Vida de chefe passa de 1 milhão e cobria os botões */
+.cbar-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; } .cbar-ctl strong { order: -1; flex: 1 0 100%; min-width: 0; font-variant-numeric: tabular-nums; }
+.cbar-ctl .btn { flex: 1 1 0; min-width: 0; }
 .cbar-amount { display: flex; gap: 4px; flex-wrap: wrap; }
 .cbar-amount input { flex: 1 1 90px; min-width: 0; width: auto; padding: 6px 8px; }
 .cbar-amount .btn { white-space: nowrap; }

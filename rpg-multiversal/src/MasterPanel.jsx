@@ -449,7 +449,7 @@ function Combate({ profile }) {
                   <div className="cbar-ctl">
                     <button className="btn small" onClick={() => adjust(c, b.key, -5)}>−5</button>
                     <button className="btn small" onClick={() => adjust(c, b.key, -1)}>−1</button>
-                    <strong>{fmtN(bar(c, b.key).cur)}/{fmtN(effectiveBars({ [b.key]: bar(c, b.key) }, fx.filter((x) => x.character_id === c.id))[b.key]?.max ?? bar(c, b.key).max)}</strong>
+                    <strong>{fmtN(bar(c, b.key).cur)}/<wbr />{fmtN(effectiveBars({ [b.key]: bar(c, b.key) }, fx.filter((x) => x.character_id === c.id))[b.key]?.max ?? bar(c, b.key).max)}</strong>
                     <button className="btn small" onClick={() => adjust(c, b.key, 1)}>+1</button>
                     <button className="btn small" onClick={() => adjust(c, b.key, 5)}>+5</button>
                   </div>
