@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
-import { COINS, bestUnit, coinById, coinsText, splitCoins } from './coins'
+import { COINS, bestUnit, coinById, coinsText, eventText, splitCoins } from './coins'
 
 export { coinsText }
 
 export function CoinIcon({ id, size = 16 }) {
   if (id === 'estelar') return <img className="coin-ico-img" src="/ui/coin-estelar.webp" alt="" width={size} height={size} />
+  if (id === 'virada') return <img className="coin-ico-img event" src="/ui/coin-virada.webp" alt="" width={size + 6} height={size + 6} />
   return <i className={`coin-ico c-${id}`} style={{ width: size, height: size }} aria-hidden="true" />
 }
 
@@ -18,6 +19,12 @@ export function CoinBadge({ coins }) {
         : parts.map((p) => <span key={p.coin.id} className="coin-part"><CoinIcon id={p.coin.id} />{p.qty.toLocaleString('pt-BR')} <small>{p.coin.name}</small></span>)}
     </span>
   )
+}
+
+/** Saldo ou preço em Moedas da Virada (moeda de evento). */
+export function EventBadge({ n }) {
+  const v = Math.max(0, Math.floor(Number(n) || 0))
+  return <span className="coin-badge event" title={eventText(v)} aria-label={eventText(v)}><span className="coin-part"><CoinIcon id="virada" />{v.toLocaleString('pt-BR')} <small>Virada</small></span></span>
 }
 
 /** Campo de valor: quantidade + moeda. Devolve o total em Bronze (ou null se vazio e allowEmpty). */
@@ -52,14 +59,17 @@ export function CoinInput({ value, onChange, allowEmpty = false, min = 0, label 
 export default function CoinBar({ ctx }) {
   const { char, master, reload } = ctx
   const [amt, setAmt] = useState(10000)
+  const [ev, setEv] = useState(10)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const n = Math.max(0, Math.floor(Number(amt)) || 0)
 
-  const run = async (delta, set = false) => {
+  const evN = Math.max(0, Math.floor(Number(ev)) || 0)
+
+  const run = async (delta, set = false, fn = 'adjust_coins') => {
     setBusy(true)
     setErr('')
-    const { error } = await supabase.rpc('adjust_coins', { p_char: char.id, p_amount: delta, p_set: set })
+    const { error } = await supabase.rpc(fn, { p_char: char.id, p_amount: delta, p_set: set })
     setBusy(false)
     if (error) return setErr(error.message)
     await reload()
@@ -69,6 +79,7 @@ export default function CoinBar({ ctx }) {
     <div className="panel coinbar">
       <div className="row wrap">
         <CoinBadge coins={char.coins} />
+        {(master || char.event_coins > 0) && <EventBadge n={char.event_coins} />}
       </div>
       {master && (
         <div className="row wrap coin-actions">
@@ -76,6 +87,14 @@ export default function CoinBar({ ctx }) {
           <button type="button" className="btn small" disabled={busy || !n} onClick={() => run(-n)}>− Tirar</button>
           <button type="button" className="btn small primary" disabled={busy || !n} onClick={() => run(n)}>+ Dar</button>
           <button type="button" className="btn small" disabled={busy} onClick={() => run(n, true)}>Definir saldo</button>
+        </div>
+      )}
+      {master && (
+        <div className="row wrap coin-actions">
+          <label className="inline"><CoinIcon id="virada" /> <input type="number" min="0" inputMode="numeric" value={ev} onChange={(e) => setEv(e.target.value)} style={{ width: 90 }} aria-label="Quantidade de Moedas da Virada" /></label>
+          <button type="button" className="btn small" disabled={busy || !evN} onClick={() => run(-evN, false, 'adjust_event_coins')}>− Tirar</button>
+          <button type="button" className="btn small primary" disabled={busy || !evN} onClick={() => run(evN, false, 'adjust_event_coins')}>+ Dar</button>
+          <button type="button" className="btn small" disabled={busy} onClick={() => run(evN, true, 'adjust_event_coins')}>Definir saldo</button>
         </div>
       )}
       <details className="coin-table">

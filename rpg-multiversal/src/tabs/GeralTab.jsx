@@ -3,7 +3,7 @@ import { effectiveBars, modLabel, shownBars } from '../bars'
 import { BarMeter } from '../BarUI'
 import { iconKey } from '../fxcatalog'
 import AttrTiles from '../AttrTiles'
-import { CoinBadge, coinsText } from '../CoinBar'
+import { CoinBadge, EventBadge, coinsText } from '../CoinBar'
 import IdMini from '../IdMini'
 import LoreNote from '../LoreNote'
 import { Fx } from '../ui'
@@ -45,7 +45,8 @@ export default function GeralTab({ ctx }) {
         <div className="hero-info">
           <span className="badge">Nv {m.level ?? 1} · Classe {m.class_level ?? 1}</span>{' '}
           {subclassesOf(d, m).filter((s) => !isElement(s.name)).map((s) => <span key={s.id} className="badge">{s.name || 'Subclasse'} · Nv {s.level ?? 0}{s.rank ? ` · ${s.rank}` : ''}</span>)}{' '}
-          <CoinBadge coins={char.coins} />
+          <CoinBadge coins={char.coins} />{' '}
+          {char.event_coins > 0 && <EventBadge n={char.event_coins} />}
           {m.guild_rank && <span className={`guild-badge g-${m.guild_rank.toLowerCase()}`} title={m.guild || 'Rank de guilda'}>Guilda · Rank {m.guild_rank}</span>}
           {subclassesOf(d, m).some((s) => isElement(s.name)) && (
             <div className="element-badges">

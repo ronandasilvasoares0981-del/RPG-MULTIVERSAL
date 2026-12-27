@@ -6,6 +6,9 @@ export const COINS = [
   { id: 'prata', name: 'Prata', value: 100 },
   { id: 'bronze', name: 'Bronze', value: 1 }
 ]
+// moeda de evento: saldo separado (event_coins), não converte para Bronze
+export const eventText = (n) => { const v = Math.max(0, Math.floor(Number(n) || 0)); return `${v.toLocaleString('pt-BR')} ${v === 1 ? 'Moeda' : 'Moedas'} da Virada` }
+export const priceText = (n, currency) => (currency === 'virada' ? eventText(n) : coinsText(n))
 export const coinById = (id) => COINS.find((c) => c.id === id) || COINS[COINS.length - 1]
 
 /** 1234567 -> [{coin: Platina?..}] só com as moedas que aparecem. */

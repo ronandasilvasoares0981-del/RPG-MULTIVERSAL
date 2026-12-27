@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../supabase'
-import CoinBar, { CoinBadge } from '../CoinBar'
+import CoinBar, { CoinBadge, EventBadge } from '../CoinBar'
 import { Empty, Section } from '../ui'
 import { fmtQty } from '../lib'
 import { skillKindLabel } from '../tarot'
-import { coinsText } from '../CoinBar'
+import { priceText } from '../coins'
 import CartasTab from './CartasTab'
 
 export function ShopItem({ it, coins, canBuy, busy, onBuy }) {
+  const event = it.currency === 'virada'
   const [qty, setQty] = useState(1)
   const left = it.stock == null ? null : Math.max(0, it.stock - Number(it.sold))
   const mineLeft = it.max_per_player == null ? null : Math.max(0, it.max_per_player - Number(it.mine))
@@ -17,7 +18,7 @@ export function ShopItem({ it, coins, canBuy, busy, onBuy }) {
   const pl = it.payload || {}
   const out = max === 0
   const poor = coins < total
-  const why = out ? (left === 0 ? 'Esgotado' : 'Limite atingido') : poor ? 'Moedas insuficientes' : ''
+  const why = out ? (left === 0 ? 'Esgotado' : 'Limite atingido') : poor ? (event ? 'Moedas da Virada insuficientes' : 'Moedas insuficientes') : ''
   return (
     <li className="shop-item">
       <div className="shop-art" style={it.image ? { backgroundImage: `url(${it.image})` } : undefined} aria-hidden="true">{!it.image && <span>{it.kind === 'habilidade' ? '✦' : '🎒'}</span>}</div>
@@ -29,12 +30,12 @@ export function ShopItem({ it, coins, canBuy, busy, onBuy }) {
           {left != null && <span className="chip">Restam {left}</span>}
           {it.max_per_player != null && <span className="chip">Seu limite: {Number(it.mine)}/{it.max_per_player}</span>}
         </div>
-        {it.description && <p className="muted small">{it.description}</p>}
+        {it.description && <p className="muted small pre">{it.description}</p>}
         {it.kind === 'habilidade' && (pl.cost || pl.damage || pl.range) && (
           <p className="small muted">{[pl.cost && `Custo ${pl.cost}`, pl.damage && `Dano ${pl.damage}`, pl.range && `Alcance ${pl.range}`].filter(Boolean).join(' · ')}</p>
         )}
         <div className="row wrap shop-buy">
-          <CoinBadge coins={it.price} />
+          {event ? <EventBadge n={it.price} /> : <CoinBadge coins={it.price} />}
           {it.kind !== 'habilidade' && max > 1 && (
             <input type="number" min="1" max={max} value={q} onChange={(e) => setQty(e.target.value)} style={{ width: 70 }} aria-label={`Quantidade de ${it.name}`} />
           )}
@@ -61,7 +62,7 @@ export default function LojaTab({ ctx }) {
     if (error) setErr(error.message)
     else setItems(data || [])
   }, [char.id])
-  useEffect(() => { load() }, [load, char.coins])
+  useEffect(() => { load() }, [load, char.coins, char.event_coins])
 
   const buy = async (it, qty) => {
     setBusyId(it.id)
@@ -70,7 +71,7 @@ export default function LojaTab({ ctx }) {
     const { data, error } = await supabase.rpc('buy_item', { p_char: char.id, p_item: it.id, p_qty: qty })
     setBusyId(null)
     if (error) return setErr(error.message)
-    setMsg(`Comprado: ${it.name}${qty > 1 ? ` ×${qty}` : ''} (−${coinsText(data.paid)}).`)
+    setMsg(`Comprado: ${it.name}${qty > 1 ? ` ×${qty}` : ''} (−${priceText(data.paid, data.currency)}).`)
     await reload()
     await load()
   }
@@ -89,9 +90,18 @@ export default function LojaTab({ ctx }) {
             {err && <p className="notice">{err}</p>}
             {msg && <p className="notice good" role="status">{msg}</p>}
             {items === null ? <p className="muted">Carregando…</p> : items.length === 0 ? <Empty>Nada à venda por enquanto. O mestre cadastra os itens no Painel do Mestre.</Empty> : (
-              <ul className="shop-list">
-                {items.map((it) => <ShopItem key={it.id} it={it} coins={char.coins || 0} canBuy={canEdit} busy={busyId === it.id} onBuy={buy} />)}
-              </ul>
+              [['virada', 'Loja da Virada'], ['normal', 'Loja do reino']].map(([cur, title]) => {
+                const part = items.filter((it) => (it.currency || 'normal') === cur)
+                if (!part.length) return null
+                return (
+                  <div key={cur} className="stack tight">
+                    {part.length < items.length || cur === 'virada' ? <div className="row wrap"><h4 style={{ margin: 0 }}>{title}</h4>{cur === 'virada' && <EventBadge n={char.event_coins} />}</div> : null}
+                    <ul className="shop-list">
+                      {part.map((it) => <ShopItem key={it.id} it={it} coins={(cur === 'virada' ? char.event_coins : char.coins) || 0} canBuy={canEdit} busy={busyId === it.id} onBuy={buy} />)}
+                    </ul>
+                  </div>
+                )
+              })
             )}
           </>
         )}

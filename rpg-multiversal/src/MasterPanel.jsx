@@ -5,6 +5,7 @@ import { Empty, Modal, NpcBadge, Section } from './ui'
 import { BARS, barOf, effectiveBars } from './bars'
 import CardEditor from './CardEditor'
 import MasterShop from './MasterShop'
+import EventPanel from './EventPanel'
 import MasterErrors from './MasterErrors'
 import MasterStatus from './MasterStatus'
 import StatsBlock from './StatsBlock'
@@ -436,7 +437,7 @@ export default function MasterPanel({ profile, online }) {
     <div>
       <h2>Painel do Mestre</h2>
       <div className="tabs">
-        {[['fichas', 'Fichas'], ['status', 'Status'], ['combate', 'Combate'], ['rolagens', 'Dados'], ['cartas', 'Cartas'], ['loja', 'Loja'], ['contas', 'Contas'], ['erros', 'Erros']].map(([k, l]) => (
+        {[['fichas', 'Fichas'], ['status', 'Status'], ['combate', 'Combate'], ['rolagens', 'Dados'], ['cartas', 'Cartas'], ['loja', 'Loja'], ['evento', 'Evento'], ['contas', 'Contas'], ['erros', 'Erros']].map(([k, l]) => (
           <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>
@@ -446,6 +447,7 @@ export default function MasterPanel({ profile, online }) {
       {tab === 'combate' && <Combate profile={profile} />}
       {tab === 'cartas' && <CardEditor />}
       {tab === 'loja' && <MasterShop />}
+      {tab === 'evento' && <EventPanel />}
       {tab === 'contas' && <Jogadores profile={profile} />}
       {tab === 'erros' && <MasterErrors />}
     </div>

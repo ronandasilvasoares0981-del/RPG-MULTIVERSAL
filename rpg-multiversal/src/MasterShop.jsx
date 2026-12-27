@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase'
 import { Empty, Section } from './ui'
 import { PayloadFields } from './CardEditor'
-import { CoinInput, coinsText } from './CoinBar'
+import { CoinInput } from './CoinBar'
+import { priceText } from './coins'
 import { cleanPayload, skillKindLabel } from './tarot'
 
-const blank = () => ({ name: '', description: '', image: '', kind: 'item', category: '', price: 0, stock: '', max_per_player: '', payload: { qty: 1 }, active: true, sort: 0 })
+const blank = () => ({ name: '', description: '', image: '', kind: 'item', category: '', price: 0, currency: 'normal', stock: '', max_per_player: '', payload: { qty: 1 }, active: true, sort: 0 })
 const optInt = (v, min) => (v === '' || v == null ? null : Math.max(min, Math.floor(Number(v)) || 0))
 
 /** Painel do mestre: cadastra o que a loja vende (itens e habilidades). */
@@ -39,6 +40,7 @@ export default function MasterShop() {
       kind: e.kind,
       category: e.category || '',
       price: Math.max(0, Math.floor(Number(e.price)) || 0),
+      currency: e.currency === 'virada' ? 'virada' : 'normal',
       stock: optInt(e.stock, 0),
       max_per_player: optInt(e.max_per_player, 1),
       payload: cleanPayload(e.kind, e.payload),
@@ -77,10 +79,13 @@ export default function MasterShop() {
             </select>
             <input placeholder="Categoria (opcional)" value={edit.category} onChange={(e) => set({ category: e.target.value })} />
           </div>
-          <textarea rows={2} placeholder="Descrição" value={edit.description} onChange={(e) => set({ description: e.target.value })} />
+          <textarea rows={4} placeholder="Descrição" value={edit.description} onChange={(e) => set({ description: e.target.value })} />
           <input placeholder="URL da imagem (opcional)" value={edit.image} onChange={(e) => set({ image: e.target.value })} />
           <div className="row wrap">
-            <label className="inline">Preço <CoinInput value={edit.price} onChange={(v) => set({ price: v })} label="Preço" /></label>
+            <label className="inline">Moeda <select value={edit.currency || 'normal'} onChange={(e) => set({ currency: e.target.value, price: 0 })}><option value="normal">Normal</option><option value="virada">Moeda da Virada</option></select></label>
+            <label className="inline">Preço {edit.currency === 'virada'
+              ? <input type="number" min="0" style={{ width: 100 }} value={edit.price} onChange={(e) => set({ price: e.target.value })} aria-label="Preço em Moedas da Virada" />
+              : <CoinInput value={edit.price} onChange={(v) => set({ price: v })} label="Preço" />}</label>
             <label className="inline">Estoque <input type="number" min="0" style={{ width: 90 }} placeholder="∞" value={edit.stock ?? ''} onChange={(e) => set({ stock: e.target.value })} /></label>
             <label className="inline">Máx. por player <input type="number" min="1" style={{ width: 90 }} placeholder="∞" value={edit.max_per_player ?? ''} onChange={(e) => set({ max_per_player: e.target.value })} /></label>
             <label className="inline">Ordem <input type="number" style={{ width: 70 }} value={edit.sort} onChange={(e) => set({ sort: e.target.value })} /></label>
@@ -106,7 +111,7 @@ export default function MasterShop() {
             <li key={it.id} className="skill">
               <div className="grow">
                 <b>{it.name}</b> {!it.active && <span className="badge warn">fora da loja</span>}
-                <small className="muted"> {it.kind === 'habilidade' ? `${skillKindLabel(it.payload?.skill)} · Rank ${it.payload?.rank || 'F'}` : 'Item'} · {coinsText(it.price)}
+                <small className="muted"> {it.kind === 'habilidade' ? `${skillKindLabel(it.payload?.skill)} · Rank ${it.payload?.rank || 'F'}` : 'Item'} · {priceText(it.price, it.currency)}
                   {' · '}vendidos {sold[it.id] || 0}{it.stock != null ? `/${it.stock}` : ''}{it.max_per_player != null ? ` · máx ${it.max_per_player}/player` : ''}</small>
               </div>
               <div className="row wrap">

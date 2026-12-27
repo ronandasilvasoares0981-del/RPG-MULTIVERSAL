@@ -72,6 +72,7 @@ begin
     new.bars := '{"vida":{"cur":100,"max":100},"sanidade":{"cur":100,"max":100},"stamina":{"cur":100,"max":100}}'::jsonb;
     new.skills := '{"magias":[],"passivas":[],"estilos":[]}'::jsonb;
     new.coins := 0;
+    new.event_coins := 0;
   end if;
   return new;
 end $$;
@@ -110,7 +111,8 @@ begin
        or new.is_npc is distinct from old.is_npc
        or new.owner_id is distinct from old.owner_id
        or new.share_token is distinct from old.share_token
-       or new.coins is distinct from old.coins then
+       or new.coins is distinct from old.coins
+       or new.event_coins is distinct from old.event_coins then
       raise exception 'Campo reservado ao mestre';
     end if;
     -- substatus (Força, Defesa, Velocidade, Inteligência, Sabedoria, Pontaria, Furtividade, Concentração): só o mestre
@@ -826,6 +828,10 @@ end $$;
 alter table characters add column if not exists coins bigint not null default 0;
 alter table characters drop constraint if exists characters_coins_check;
 alter table characters add constraint characters_coins_check check (coins >= 0);
+-- moeda de evento (Moeda da Virada): saldo separado, não converte para Bronze
+alter table characters add column if not exists event_coins bigint not null default 0;
+alter table characters drop constraint if exists characters_event_coins_check;
+alter table characters add constraint characters_event_coins_check check (event_coins >= 0);
 
 -- preço por giro: NULL = a carta não está à venda (só o mestre libera); 0 = grátis; >0 = moedas por giro
 alter table cards add column if not exists price bigint;
@@ -863,6 +869,12 @@ create table if not exists shop_purchases (
 create index if not exists shop_purchases_item on shop_purchases(item_id);
 create index if not exists shop_purchases_char on shop_purchases(character_id);
 
+-- em qual moeda o item é vendido: normal (Bronze, Ouro...) ou virada (moeda de evento)
+alter table shop_items add column if not exists currency text not null default 'normal';
+alter table shop_items drop constraint if exists shop_items_currency_check;
+alter table shop_items add constraint shop_items_currency_check check (currency in ('normal', 'virada'));
+alter table shop_purchases add column if not exists currency text not null default 'normal';
+
 alter table shop_items enable row level security;
 alter table shop_purchases enable row level security;
 drop policy if exists shop_items_select on shop_items;
@@ -884,11 +896,12 @@ alter table shop_purchases alter column price type bigint;
 drop function if exists shop_overview(uuid);
 create or replace function shop_overview(p_char uuid)
 returns table (id uuid, name text, description text, image text, kind text, category text, price bigint,
-               stock integer, max_per_player integer, payload jsonb, sold bigint, mine bigint)
+               stock integer, max_per_player integer, payload jsonb, sold bigint, mine bigint, currency text)
 language sql stable security definer set search_path = public as $$
   select i.id, i.name, i.description, i.image, i.kind, i.category, i.price, i.stock, i.max_per_player, i.payload,
          coalesce((select sum(p.qty) from shop_purchases p where p.item_id = i.id), 0),
-         coalesce((select sum(p.qty) from shop_purchases p where p.item_id = i.id and p.character_id = p_char), 0)
+         coalesce((select sum(p.qty) from shop_purchases p where p.item_id = i.id and p.character_id = p_char), 0),
+         i.currency
     from shop_items i
    where i.active and can_see_character(p_char)
    order by i.sort, i.created_at;
@@ -899,7 +912,7 @@ grant execute on function shop_overview(uuid) to authenticated;
 create or replace function buy_item(p_char uuid, p_item uuid, p_qty integer default 1) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
-  ch characters; it shop_items; sold int; mine int; cost bigint; per bigint; skey text; list jsonb; pl jsonb;
+  ch characters; it shop_items; sold int; mine int; cost bigint; pay_n bigint; pay_v bigint; per bigint; skey text; list jsonb; pl jsonb;
 begin
   if p_qty is null or p_qty < 1 or p_qty > 99 then raise exception 'Quantidade inválida'; end if;
   select * into ch from characters where id = p_char for update;
@@ -924,7 +937,10 @@ begin
   if it.max_per_player is not null and mine + p_qty > it.max_per_player then raise exception 'Limite por personagem atingido'; end if;
 
   cost := it.price * p_qty;
-  if ch.coins < cost then raise exception 'Moedas insuficientes'; end if;
+  pay_v := case when it.currency = 'virada' then cost else 0 end;
+  pay_n := cost - pay_v;
+  if ch.coins < pay_n then raise exception 'Moedas insuficientes'; end if;
+  if ch.event_coins < pay_v then raise exception 'Moedas da Virada insuficientes'; end if;
 
   perform set_config('app.bypass', '1', true);
   if it.kind = 'habilidade' then
@@ -932,7 +948,7 @@ begin
       'id', gen_random_uuid()::text, 'name', it.name, 'description', it.description,
       'cost', coalesce(pl->>'cost', ''), 'damage', coalesce(pl->>'damage', ''), 'range', coalesce(pl->>'range', ''),
       'rank', case when pl->>'rank' in ('F','E','D','C','B','A','S','Definitivo','Único','Lendário','Divino') then pl->>'rank' else 'F' end, 'source', 'loja'));
-    update characters set coins = coins - cost, skills = jsonb_set(skills, array[skey], list, true) where id = p_char;
+    update characters set coins = coins - pay_n, event_coins = event_coins - pay_v, skills = jsonb_set(skills, array[skey], list, true) where id = p_char;
   else
     per := greatest(1, coalesce(nullif(pl->>'qty', '')::bigint, 1)) * p_qty;
     list := coalesce(ch.data->'items', '[]'::jsonb);
@@ -943,10 +959,10 @@ begin
     else
       list := list || jsonb_build_array(jsonb_build_object('id', gen_random_uuid()::text, 'name', it.name, 'qty', per, 'desc', it.description, 'source', 'loja'));
     end if;
-    update characters set coins = coins - cost, data = jsonb_set(data, '{items}', list, true) where id = p_char;
+    update characters set coins = coins - pay_n, event_coins = event_coins - pay_v, data = jsonb_set(data, '{items}', list, true) where id = p_char;
   end if;
-  insert into shop_purchases (item_id, character_id, qty, price) values (p_item, p_char, p_qty, it.price);
-  return jsonb_build_object('coins', ch.coins - cost, 'name', it.name, 'kind', it.kind, 'paid', cost);
+  insert into shop_purchases (item_id, character_id, qty, price, currency) values (p_item, p_char, p_qty, it.price, it.currency);
+  return jsonb_build_object('coins', ch.coins - pay_n, 'event_coins', ch.event_coins - pay_v, 'name', it.name, 'kind', it.kind, 'paid', cost, 'currency', it.currency);
 end $$;
 grant execute on function buy_item(uuid, uuid, integer) to authenticated;
 
@@ -965,6 +981,20 @@ begin
   return v;
 end $$;
 grant execute on function adjust_coins(uuid, bigint, boolean) to authenticated;
+
+-- mestre: o mesmo para a moeda de evento
+create or replace function adjust_event_coins(p_char uuid, p_amount bigint, p_set boolean default false) returns bigint
+language plpgsql security definer set search_path = public as $$
+declare v bigint;
+begin
+  if not is_master() then raise exception 'Só o mestre mexe nas moedas'; end if;
+  if p_amount is null then raise exception 'Valor inválido'; end if;
+  update characters set event_coins = case when p_set then greatest(0, p_amount) else greatest(0, event_coins + p_amount) end
+   where id = p_char returning event_coins into v;
+  if not found then raise exception 'Ficha não encontrada'; end if;
+  return v;
+end $$;
+grant execute on function adjust_event_coins(uuid, bigint, boolean) to authenticated;
 
 -- cartas que o player pode apostar (ativas e com preço definido). Nunca expõe as recompensas.
 create or replace function cards_for_bet(p_char uuid) returns jsonb
