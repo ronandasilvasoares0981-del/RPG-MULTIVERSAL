@@ -5,7 +5,7 @@ import { BARS, barOf, effectiveBars, shownBars } from './bars'
 import { BarMeter } from './BarUI'
 import StatsBlock from './StatsBlock'
 import IdMini from './IdMini'
-import { NPC_TYPES, isElement, rankClass, subclassesOf } from './lib'
+import { NPC_TYPES, isElement, rankClass, subclassesOf, softSlash } from './lib'
 import LoreNote from './LoreNote'
 
 /** Cartões dos membros aceitos da party (com rank de guilda). */
@@ -67,7 +67,7 @@ function MemberStatus({ partyId, characterId }) {
           <div className="member-chips">
             <span className="badge">Nv {inf.level ?? 1}</span>
             <span className="badge">Classe {inf.class ? `${inf.class} · ` : ''}Nv {inf.class_level ?? 1}</span>
-            {inf.race && <span className="badge">{inf.race}</span>}
+            {inf.race && <span className="badge">{softSlash(inf.race)}</span>}
           </div>
           {[['Subclasses', subs.filter((s) => !isElement(s.name))], ['Elementos', subs.filter((s) => isElement(s.name))]].map(([title, group]) => group.length > 0 && (
             <div key={title} className="member-subs">

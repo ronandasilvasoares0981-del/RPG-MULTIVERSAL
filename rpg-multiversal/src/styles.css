@@ -131,6 +131,9 @@ label.check { display: flex; gap: 8px; align-items: center; padding: 6px 0; }
 .photo-row { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; flex-wrap: wrap; }
 .char-card { display: flex; gap: 12px; align-items: center; color: var(--text); transition: 0.15s; }
 .char-card:hover { border-color: var(--gold); transform: translateY(-2px); }
+/* nome e raça compridos sem espaço (ex.: Quimera/Elfa/Demônio/Dragonoid) quebram a linha em vez de sair do cartão */
+.char-card > div:last-child, .skill > .grow, .sheet-head > div:last-child { min-width: 0; overflow-wrap: anywhere; }
+.member-chips .badge { max-width: 100%; overflow-wrap: anywhere; }
 
 .attr-group { display: flex; flex-direction: column; gap: 8px; }
 

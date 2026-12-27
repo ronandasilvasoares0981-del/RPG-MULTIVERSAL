@@ -29,6 +29,9 @@ export const BAR_DEFS = [
 
 export const pct = (b) => (b && b.max > 0 ? Math.max(0, Math.min(100, Math.round((b.cur * 100) / b.max))) : 0)
 
+/** Permite quebrar a linha depois de cada barra: "Quimera/Elfa/Demônio" (espaço invisível). Só para mostrar, não salvar. */
+export const softSlash = (s) => String(s ?? '').replace(/\//g, '/\u200B')
+
 export function rollDice(count, sides, mod) {
   const arr = new Uint32Array(count)
   crypto.getRandomValues(arr)

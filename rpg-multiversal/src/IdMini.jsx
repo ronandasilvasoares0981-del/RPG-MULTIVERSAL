@@ -1,3 +1,4 @@
+import { softSlash } from './lib'
 import { useMemo } from 'react'
 import { barcode } from './tabs/CartaoTab'
 
@@ -15,7 +16,7 @@ export default function IdMini({ id, name, card_title, race, klass, player_name,
         </div>
         <div className="idmini-info">
           <strong>{name || 'Sem nome'}{badge}</strong>
-          <span className="idmini-rank">{[race, klass].filter(Boolean).join(' · ') || '—'}</span>
+          <span className="idmini-rank">{softSlash([race, klass].filter(Boolean).join(' · ')) || '—'}</span>
           <small>Player: {player_name || '—'}</small>
           <small>Local: {place || '—'}</small>
           <small className="idmini-guild">

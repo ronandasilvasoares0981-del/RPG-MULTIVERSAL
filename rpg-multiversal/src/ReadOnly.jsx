@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
-import { ATTR_GROUPS, TYPED_KINDS, fmtQty, rankClass, skillType, skillTypeName } from './lib'
+import { ATTR_GROUPS, TYPED_KINDS, fmtQty, rankClass, skillType, skillTypeName, softSlash } from './lib'
 import LoreNote from './LoreNote'
 import { BARS, attrBonus, modLabel } from './bars'
 import { BarMeter } from './BarUI'
@@ -28,7 +28,7 @@ export default function ReadOnly({ token }) {
           <div className="avatar big" style={c.photo_url ? { backgroundImage: `url(${c.photo_url})` } : null}>{!c.photo_url && '🛡'}</div>
           <div>
             <h2 style={{ margin: 0 }}>{d.name || 'Sem nome'}</h2>
-            <div className="muted">{[d.race, d.class].filter(Boolean).join(' · ')} · Nv {m.level ?? 1} (classe {m.class_level ?? 1})</div>
+            <div className="muted">{softSlash([d.race, d.class].filter(Boolean).join(' · '))} · Nv {m.level ?? 1} (classe {m.class_level ?? 1})</div>
             <div className="muted small">Player: {d.player_name || '—'} · {d.place || 'local desconhecido'} · {d.age ? d.age + ' anos' : ''}</div>
           </div>
         </div>
