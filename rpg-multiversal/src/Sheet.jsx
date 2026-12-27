@@ -311,7 +311,8 @@ export default function Sheet({ id, profile, online }) {
       if (!confirm([`Substituir os dados desta ficha pelos de "${o.data.name || 'Sem nome'}"?`, ...resumo].filter(Boolean).join('\n\n'))) return
       setCol('data', { ...o.data, ...(master ? {} : { attrs: charRef.current.data?.attrs || defaultData().attrs }) })
       if (master) {
-        if (o.master_data) setCol('master_data', o.master_data)
+        // as anotações de pontos da ficha não voltam no tempo com um arquivo antigo
+        if (o.master_data) setCol('master_data', { ...o.master_data, notes: charRef.current.master_data?.notes ?? o.master_data.notes })
         if (o.bars) setCol('bars', o.bars)
         if (o.skills) setCol('skills', o.skills)
       }

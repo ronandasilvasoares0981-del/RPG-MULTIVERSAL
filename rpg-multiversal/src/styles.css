@@ -987,3 +987,9 @@ input[type="checkbox"], input[type="radio"] { width: 16px !important; min-width:
 .grid.two.bars-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 720px) { .grid.two.bars-grid { grid-template-columns: minmax(0, 1fr); } }
 .npc-bars { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+
+/* anotações de pontos, embaixo da história */
+.note-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.note-tile { display: grid; gap: 2px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel2); }
+.note-tile b { font-size: 1.6rem; line-height: 1.2; color: var(--gold); }
+.note-pend { margin: 6px 0 10px; padding-left: 18px; }

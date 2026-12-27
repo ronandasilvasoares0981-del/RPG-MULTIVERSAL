@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Section } from '../ui'
 import { Gallery } from '../Images'
+import Anotacoes from './Anotacoes'
 
 const words = (t) => (String(t || '').trim().match(/\S+/g) || []).length
 
@@ -17,6 +18,7 @@ export default function HistoriaTab({ ctx }) {
   const setImgs = (v) => setCol('data', (cur) => ({ ...cur, story_images: typeof v === 'function' ? v(cur.story_images || []) : v }))
 
   return (
+    <div className="stack">
     <Section
       title="História"
       right={canEdit && (story.trim() || imgs.length || editing) ? (
@@ -47,5 +49,7 @@ export default function HistoriaTab({ ctx }) {
         <p className="muted">{canEdit ? 'Ainda sem história.' : 'Este personagem ainda não tem história.'}</p>
       )}
     </Section>
+    <Anotacoes ctx={ctx} />
+    </div>
   )
 }
