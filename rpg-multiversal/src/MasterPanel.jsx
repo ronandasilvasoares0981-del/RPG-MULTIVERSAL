@@ -3,6 +3,7 @@ import { supabase } from './supabase'
 import { charName, defaultData, dotText, uid, classText, npcType, NPC_TYPES, softSlash } from './lib'
 import { Empty, Modal, NpcBadge, Section } from './ui'
 import { BARS, barOf, effectiveBars } from './bars'
+import { SheetNumbers, SheetSort, sortSheets, useSheetSort } from './SheetSort'
 import CardEditor from './CardEditor'
 import MasterShop from './MasterShop'
 import EventPanel from './EventPanel'
@@ -14,6 +15,7 @@ import StatsBlock from './StatsBlock'
 function Fichas({ profile }) {
   const [list, setList] = useState([])
   const [filter, setFilter] = useState('todas')
+  const [sort, setSort] = useSheetSort()
   const [players, setPlayers] = useState([])
   const [shareFor, setShareFor] = useState(null)
   const [shared, setShared] = useState([])
@@ -21,7 +23,7 @@ function Fichas({ profile }) {
 
   const load = useCallback(async () => {
     const [c, p] = await Promise.all([
-      supabase.from('characters').select('id,owner_id,is_npc,data,master_data,photo_url').order('updated_at', { ascending: false }),
+      supabase.from('characters').select('id,owner_id,is_npc,data,master_data,bars,photo_url').order('updated_at', { ascending: false }),
       supabase.from('profiles').select('id,display_name,email,role')
     ])
     setList(c.data || [])
@@ -63,7 +65,7 @@ function Fichas({ profile }) {
     }
   }
 
-  const shown = list.filter((c) => (filter === 'todas' ? true : filter === 'players' ? !c.is_npc : npcType(c) === filter))
+  const shown = sortSheets(list.filter((c) => (filter === 'todas' ? true : filter === 'players' ? !c.is_npc : npcType(c) === filter)), sort)
 
   return (
     <Section title="Todas as fichas" right={(
@@ -79,6 +81,7 @@ function Fichas({ profile }) {
           <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>
         ))}
       </div>
+      <SheetSort sort={sort} onChange={setSort} />
       {shown.length === 0 && <Empty>Nenhuma ficha.</Empty>}
       {shown.map((c) => (
         <div key={c.id} className="skill">
@@ -86,9 +89,10 @@ function Fichas({ profile }) {
           <div className="grow">
             <b>{charName(c)}</b><NpcBadge c={c} />
             <div className="muted small">
-              {softSlash([c.data?.race, classText(c.data, c.master_data)].filter(Boolean).join(' · ')) || '—'} · Nv {c.master_data?.level ?? 1}
+              {softSlash([c.data?.race, classText(c.data, c.master_data)].filter(Boolean).join(' · ')) || '—'}
               {!c.is_npc && ` · player: ${ownerName(c.owner_id)}`}
             </div>
+            <SheetNumbers c={c} by={sort.by} />
           </div>
           <div className="col">
             <a className="btn small" href={'#/ficha/' + c.id}>Abrir</a>
