@@ -281,17 +281,54 @@ function Combate({ profile }) {
     return () => { document.removeEventListener('visibilitychange', wake); supabase.removeChannel(ch) }
   }, [loadChars])
 
-  useEffect(() => {
-    supabase.from('combat_state').select('*').eq('owner_id', profile.id).maybeSingle().then(({ data }) =>
-      setSt(data ? { round: data.round, turn: data.turn, entries: data.entries || [] } : { round: 1, turn: 0, entries: [] }))
-  }, [profile.id])
-
-  const change = (fn) => setSt((s) => {
-    const n = fn(s)
+  // Combate salvo: na hora neste aparelho e, logo depois, no servidor (vale em qualquer aparelho).
+  const pending = useRef(null)
+  const flush = useCallback(async () => {
     clearTimeout(saveT.current)
-    saveT.current = setTimeout(() => supabase.from('combat_state').upsert({ owner_id: profile.id, round: n.round, turn: n.turn, entries: n.entries, updated_at: new Date().toISOString() }), 600)
-    return n
-  })
+    const n = pending.current
+    if (!n) return
+    pending.current = null
+    // o supabase só envia o pedido quando alguém espera por ele (await/then)
+    const { error } = await supabase.from('combat_state').upsert({ owner_id: profile.id, round: n.round, turn: n.turn, entries: n.entries, updated_at: n.at })
+    if (error) { setErr(`O combate está salvo só neste aparelho. O servidor respondeu: ${error.message}`); if (!pending.current) pending.current = n }
+  }, [profile.id])
+  const keep = useCallback((n) => {
+    const row = { round: n.round, turn: n.turn, entries: n.entries, at: new Date().toISOString() }
+    try { localStorage.setItem(`rpgm:combat:${profile.id}`, JSON.stringify(row)) } catch { /* sem armazenamento: fica só no servidor */ }
+    pending.current = row
+    clearTimeout(saveT.current)
+    saveT.current = setTimeout(flush, 500)
+  }, [profile.id, flush])
+
+  useEffect(() => {
+    let alive = true
+    let local = null
+    try { local = JSON.parse(localStorage.getItem(`rpgm:combat:${profile.id}`)) } catch { /* ignora */ }
+    if (!Array.isArray(local?.entries)) local = null
+    const use = (x) => setSt({ round: x?.round || 1, turn: x?.turn || 0, entries: x?.entries || [] })
+    supabase.from('combat_state').select('*').eq('owner_id', profile.id).maybeSingle().then(({ data, error }) => {
+      if (!alive) return
+      if (error) setErr(`Não deu para buscar o combate no servidor: ${error.message}`)
+      // vale o mais novo entre o servidor e este aparelho
+      const localNewer = local && (!data || Date.parse(local.at) > Date.parse(data.updated_at))
+      use(localNewer ? local : data)
+      if (localNewer && !error) { pending.current = local; flush() }
+    })
+    const hide = () => { flush() }
+    addEventListener('pagehide', hide)
+    return () => { alive = false; removeEventListener('pagehide', hide); flush() }
+  }, [profile.id, flush])
+
+  // stRef: dois cliques seguidos somam, em vez de o segundo apagar o primeiro
+  const stRef = useRef(null)
+  stRef.current = st
+  const change = (fn) => {
+    const n = fn(stRef.current)
+    if (n === stRef.current) return
+    stRef.current = n
+    setSt(n)
+    keep(n)
+  }
 
   // soma/subtrai no servidor (atômico: não apaga outras mudanças e respeita o máximo com buffs)
   const adjust = async (c, key, delta) => {
@@ -460,7 +497,9 @@ function Jogadores({ profile }) {
 }
 
 export default function MasterPanel({ profile, online }) {
-  const [tab, setTab] = useState('fichas')
+  // volta para a última aba aberta (ex.: abrir uma ficha e voltar para o Combate)
+  const [tab, setTab] = useState(() => { try { return sessionStorage.getItem('rpgm:mestre-aba') || 'fichas' } catch { return 'fichas' } })
+  useEffect(() => { try { sessionStorage.setItem('rpgm:mestre-aba', tab) } catch { /* ignora */ } }, [tab])
   if (!online) return <p className="notice">O painel do mestre precisa de internet.</p>
   return (
     <div>
