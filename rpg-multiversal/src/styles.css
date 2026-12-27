@@ -708,6 +708,7 @@ label.check span { flex: 1; }
 .interior-head h3 { margin: 0; color: var(--gold); flex: 1 1 auto; }
 .interior-head select { width: auto; max-width: 60vw; }
 .interior-body { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }
+.interior-body .atlas-vp { max-width: calc((100vh - 90px) * var(--ratio, 2)); margin-inline: auto; }
 .interior-body .atlas-info { max-height: calc(100vh - 90px); overflow: auto; }
 .int-pin.seat .pin-dot { background: radial-gradient(circle at 35% 30%, #fde3ff, #c36bff 60%, #4a1c6b); }
 @media (max-width: 900px) { .interior-body { grid-template-columns: 1fr; } }

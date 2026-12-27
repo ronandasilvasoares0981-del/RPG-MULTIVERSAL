@@ -3,7 +3,7 @@ import Viewport from './Viewport'
 import Compass from './Compass'
 
 /** Mapa interno (Floresta de Jura, El Dorado, Morada dos Espíritos...): ilustração com pontos clicáveis. */
-export default function Interior({ it, onClose, onGo, master, guests = [], onGuest }) {
+export default function Interior({ it, onClose, onGo, master, guests = [], onGuest, shown = true, onShow }) {
   const [sel, setSel] = useState(0)
   const [ready, setReady] = useState(false)
   const vp = useRef(null)
@@ -28,9 +28,9 @@ export default function Interior({ it, onClose, onGo, master, guests = [], onGue
         <button type="button" className="btn small" onClick={onClose} aria-label="Fechar">✕</button>
       </div>
       <div className="interior-body">
-        <div className="atlas-map">
-          <Viewport key={it.id} ref={vp} ratio={2} className="atlas-vp">
-            <img src={it.image} alt={it.name} width="1774" height="887" draggable="false" className="atlas-img" onLoad={() => setReady(true)} />
+        <div className="atlas-map" style={{ '--ratio': it.ratio || 2 }}>
+          <Viewport key={it.id} ref={vp} ratio={it.ratio || 2} className="atlas-vp">
+            <img src={it.image} alt={it.name} draggable="false" className="atlas-img" onLoad={() => setReady(true)} />
             {ready && it.spots.map((p, i) => (
               <button key={i} type="button" className={`pin int-pin${i === sel ? ' on' : ''}${p.seat ? ' seat' : ''}`} style={{ left: `${p.x}%`, top: `${p.y}%` }} onClick={() => choose(i, false)} aria-label={p.name} aria-pressed={i === sel}>
                 <i className="pin-dot" />
@@ -46,6 +46,12 @@ export default function Interior({ it, onClose, onGo, master, guests = [], onGue
           </div>
         </div>
         <div className="atlas-info">
+          {master && it.secret && (
+            <div className="row wrap" style={{ marginBottom: 10 }}>
+              <button type="button" className={'btn small' + (shown ? '' : ' primary')} onClick={() => onShow(!shown)}>{shown ? '🌫 Esconder dos players' : '👁 Mostrar para os players'}</button>
+              {!shown && <small className="muted">Só você vê este mapa.</small>}
+            </div>
+          )}
           <h4 style={{ marginTop: 0 }}>{s?.name}</h4>
           {s?.desc ? <p>{s.desc}</p> : <p className="muted">{s?.seat ? 'Lugar à mesa do conselho de Walpurgis.' : ''}</p>}
           {s?.seat && (master

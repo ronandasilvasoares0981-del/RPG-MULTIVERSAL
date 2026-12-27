@@ -10,7 +10,7 @@ import LocalMap from './LocalMap'
 import { SKIES, nextHour, useCampaign, useSecrets } from './campaign'
 
 function CampaignBar({ c, save, master, err, data }) {
-  const seen = c.seen.length
+  const seen = c.seen.filter((x) => !x.startsWith('int:')).length
   const total = data.nodes.filter((n) => n.kind === 'local').length
   return (
     <div className="campaign-bar">
@@ -32,11 +32,14 @@ function CampaignBar({ c, save, master, err, data }) {
   )
 }
 
+// mapa interno secreto: os players só veem depois que o mestre mostra (fica em seen como "int:<id>")
+const interiorsFor = (data, c, master) => (data.interiors || []).filter((it) => !it.secret || master || c.seen.includes(`int:${it.id}`))
+
 const RISK = ['', 'Baixo', 'Moderado', 'Alto', 'Severo', 'Extremo']
 const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
 let cache = null
-const loadAtlas = () => (cache ||= fetch('/atlas/atlas.json?v=4', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error('Não consegui carregar o atlas'); return r.json() }).catch((e) => { cache = null; throw e }))
+const loadAtlas = () => (cache ||= fetch('/atlas/atlas.json?v=5', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error('Não consegui carregar o atlas'); return r.json() }).catch((e) => { cache = null; throw e }))
 
 export const goAtlas = (world, node) => { location.hash = `#/mapa/${world}${node ? `/${node}` : ''}` }
 
@@ -211,7 +214,7 @@ function Info({ data, g, node, onPick, onFrom, onTo, onInterior, fog, master, c,
       )}
       {st?.stops?.length > 0 && <button type="button" className="btn small atlas-explore" onClick={() => onLocal(st, node.kind === 'local' ? null : node.name)}>🏘 Planta local de {st.name}</button>}
       {data.art?.[node.id] && <img className="atlas-art" src={data.art[node.id]} alt={`Ilustração: ${node.name}`} loading="lazy" />}
-      {(data.interiors || []).filter((it) => it.near === node.id || it.near === node.parent || g.byId.get(it.near)?.parent === node.id).map((it) => (
+      {interiorsFor(data, c, master).filter((it) => it.near === node.id || it.near === node.parent || g.byId.get(it.near)?.parent === node.id).map((it) => (
         <button key={it.id} type="button" className="btn small primary atlas-explore" onClick={() => onInterior(it)}>🗺 Explorar {it.name}</button>
       ))}
       {node.spots?.length > 0 && (
@@ -452,10 +455,10 @@ export default function AtlasPage({ world: worldParam, node: nodeParam, master =
               onMouseEnter={() => { new Image().src = x.image }} onFocus={() => { new Image().src = x.image }} onClick={() => goAtlas(x.id)}>{x.name}</button>
           ))}
         </div>
-        {(data.interiors || []).length > 0 && (
+        {interiorsFor(data, camp.c, master).length > 0 && (
           <div className="atlas-interiors" aria-label="Mapas internos">
             <span className="muted small">Mapas internos:</span>
-            {data.interiors.map((it) => <button key={it.id} type="button" className="btn small" onClick={() => setInside(it)}>{it.name}</button>)}
+            {interiorsFor(data, camp.c, master).map((it) => <button key={it.id} type="button" className="btn small" onClick={() => setInside(it)}>{it.secret && !camp.c.seen.includes(`int:${it.id}`) ? '🔒 ' : ''}{it.name}</button>)}
           </div>
         )}
       </div>
@@ -505,7 +508,7 @@ export default function AtlasPage({ world: worldParam, node: nodeParam, master =
       </div>
       {local && <LocalMap node={local.node} focus={local.focus} data={data} g={g} master={master} secret={secrets[local.node.id]} art={data.art?.['castelo-de-clayman']}
         onClose={() => setLocal(null)} onRoute={(id) => { setRb(id); setLocal(null) }} />}
-      {inside && <Interior it={inside} master={master} guests={camp.c.guests} onGuest={(i, v) => { const gs = [...camp.c.guests]; gs[i] = v; camp.save({ guests: gs }) }} onClose={() => setInside(null)} onGo={() => { const n = g.byId.get(inside.near); setInside(null); if (n) pick(n) }} />}
+      {inside && <Interior it={inside} master={master} shown={camp.c.seen.includes(`int:${inside.id}`)} onShow={(v) => { const k = `int:${inside.id}`; const rest = camp.c.seen.filter((x) => x !== k); camp.save({ seen: v ? [...rest, k] : rest }) }} guests={camp.c.guests} onGuest={(i, v) => { const gs = [...camp.c.guests]; gs[i] = v; camp.save({ guests: gs }) }} onClose={() => setInside(null)} onGo={() => { const n = g.byId.get(inside.near); setInside(null); if (n) pick(n) }} />}
     </div>
   )
 }
