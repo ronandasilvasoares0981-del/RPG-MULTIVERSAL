@@ -380,7 +380,8 @@ label.check { display: flex; gap: 8px; align-items: center; padding: 6px 0; }
 .round { display: flex; flex-direction: column; align-items: center; padding: 0 10px; } .round small { color: var(--muted); font-size: 0.7rem; text-transform: uppercase; }
 .round strong { font-size: 1.8rem; color: var(--gold); line-height: 1; }
 .combat-row.active { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold), 0 8px 30px rgba(217, 164, 65, 0.2); }
-.combat-head { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; } .combat-head .mini { flex: 0 0 90px; }
+.combat-head { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; } .combat-head .mini { flex: 0 0 76px; }
+.combat-pos { flex: none; min-width: 46px; display: grid; justify-items: center; line-height: 1.1; } .combat-pos b { font-size: 1.7rem; color: var(--gold); } .combat-pos small { color: var(--muted); font-size: 0.7rem; white-space: nowrap; }
 .combat-bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
 .cbar { display: flex; flex-direction: column; gap: 4px; } .cbar > span { font-size: 0.8rem; color: var(--muted); }
 /* o número fica na linha de cima: Vida de chefe passa de 1 milhão e cobria os botões */

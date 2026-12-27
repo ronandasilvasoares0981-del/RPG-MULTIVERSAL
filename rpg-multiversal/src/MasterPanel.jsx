@@ -6,6 +6,7 @@ import { BARS, barOf, effectiveBars } from './bars'
 import { SheetNumbers, SheetSort, sortSheets, useSheetSort } from './SheetSort'
 import AdaptModal from './AdaptModal'
 import { isBossAdaptive } from './bosses'
+import { add, arrange, drop, place, switchMode } from './order'
 import { isAdaptive } from './monsters'
 import CardEditor from './CardEditor'
 import MasterShop from './MasterShop'
@@ -248,7 +249,28 @@ function UseSkill({ c, max, onUse }) {
 }
 
 /* ---------- Combate ---------- */
+/** Número da fila: vale com Enter, ao sair do campo ou um instante depois de digitar. */
+function OrderInput({ value, onCommit, label }) {
+  const [v, setV] = useState(null)
+  const t = useRef(null)
+  const now = useRef(null)
+  const commit = () => { clearTimeout(t.current); if (now.current != null && now.current !== '') onCommit(now.current); now.current = null; setV(null) }
+  const last = useRef(commit)
+  last.current = commit
+  useEffect(() => () => clearTimeout(t.current), [])
+  return (
+    <input type="text" inputMode="numeric" aria-label={label} value={v ?? value}
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => { const x = e.target.value.replace(/\D/g, '').slice(0, 7); now.current = x; setV(x); clearTimeout(t.current); t.current = setTimeout(() => last.current(), 900) }}
+      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit() } }}
+      onBlur={commit} />
+  )
+}
+
+const ORDER_KEY = 'rpgm:combat-order'
 function Combate({ profile }) {
+  const [order, setOrder] = useState(() => { try { return localStorage.getItem(ORDER_KEY) === 'rolagem' ? 'rolagem' : 'posicao' } catch { return 'posicao' } })
+  const orderRef = useRef(order)
   const [st, setSt] = useState(null)
   const [all, setAll] = useState([])
   const saveT = useRef(null)
@@ -306,7 +328,7 @@ function Combate({ profile }) {
     let local = null
     try { local = JSON.parse(localStorage.getItem(`rpgm:combat:${profile.id}`)) } catch { /* ignora */ }
     if (!Array.isArray(local?.entries)) local = null
-    const use = (x) => setSt({ round: x?.round || 1, turn: x?.turn || 0, entries: x?.entries || [] })
+    const use = (x) => setSt(arrange({ round: x?.round || 1, turn: x?.turn || 0, entries: x?.entries || [] }, orderRef.current))
     supabase.from('combat_state').select('*').eq('owner_id', profile.id).maybeSingle().then(({ data, error }) => {
       if (!alive) return
       if (error) setErr(`Não deu para buscar o combate no servidor: ${error.message}`)
@@ -386,7 +408,7 @@ function Combate({ profile }) {
     .sort((a, b) => charName(a).localeCompare(charName(b), 'pt-BR'))
   const addAll = (list) => change((s) => {
     const has = new Set(s.entries.map((e) => e.character_id))
-    return { ...s, entries: [...s.entries, ...list.filter((c) => !has.has(c.id)).map((c) => ({ character_id: c.id, init: 0, name: c.data?.name || '' }))] }
+    return add(s, list.filter((c) => !has.has(c.id)).map((c) => ({ character_id: c.id, init: 0, name: c.data?.name || '' })), order)
   })
   const next = (dir) => change((s) => {
     const n = s.entries.length
@@ -403,7 +425,10 @@ function Combate({ profile }) {
         <div className="round"><small>Rodada</small><strong>{st.round}</strong></div>
         <button className="btn" onClick={() => next(-1)}>◀ Turno</button>
         <button className="btn primary" onClick={() => next(1)}>Próximo turno ▶</button>
-        <button className="btn" onClick={() => change((s) => ({ ...s, turn: 0, entries: s.entries.slice().sort((a, b) => (b.init || 0) - (a.init || 0)) }))}>Ordenar por iniciativa</button>
+        <select value={order} style={{ width: 'auto' }} aria-label="Ordem do combate" onChange={(e) => { const m = e.target.value; setOrder(m); orderRef.current = m; try { localStorage.setItem(ORDER_KEY, m) } catch { /* vale só agora */ } change((s) => switchMode(s, m)) }}>
+          <option value="posicao">Ordem: 1°, 2°, 3°…</option>
+          <option value="rolagem">Ordem: maior dado primeiro</option>
+        </select>
         <label className="inline combat-toggle"><input type="checkbox" checked={showStats} onChange={(e) => setShowStats(e.target.checked)} /> Status e substatus</label>
         <button className="btn danger" onClick={() => { if (confirm('Zerar o combate?')) change(() => ({ round: 1, turn: 0, entries: [] })) }}>Zerar</button>
         <div className="row wrap combat-add">
@@ -435,12 +460,13 @@ function Combate({ profile }) {
         return (
           <div key={e.character_id} className={`panel combat-row${i === st.turn ? ' active' : ''}${npcType(c) === 'boss' ? ' is-boss' : ''}`}>
             <div className="combat-head">
-              <label className="mini"><span>Iniciativa</span>
-                <input type="number" value={e.init ?? 0} onChange={(ev) => change((s) => ({ ...s, entries: s.entries.map((x, k) => (k === i ? { ...x, init: Number(ev.target.value) || 0 } : x)) }))} />
+              <div className="combat-pos" aria-label={`${i + 1}º a agir`}><b>{i + 1}°</b>{i === st.turn && <small>na vez</small>}</div>
+              <label className="mini"><span>{order === 'rolagem' ? 'Dado' : 'Iniciativa'}</span>
+                <OrderInput value={order === 'rolagem' ? e.init ?? 0 : i + 1} label={`Iniciativa de ${c.data?.name || e.name || charName(c)}`} onCommit={(v) => change((s) => place(s, e.character_id, v, order))} />
               </label>
               <div className="grow"><strong>{c.data?.name || e.name || charName(c)}</strong><NpcBadge c={c} />{!c.data?.name && <small className="muted"> (ficha sem nome — abra e confira)</small>}</div>
               <a className="btn small" href={'#/ficha/' + c.id}>Abrir</a>
-              <button className="btn small" aria-label="Remover do combate" onClick={() => change((s) => ({ ...s, turn: Math.min(s.turn, Math.max(0, s.entries.length - 2)), entries: s.entries.filter((_, k) => k !== i) }))}>✕</button>
+              <button className="btn small" aria-label="Remover do combate" onClick={() => change((s) => drop(s, e.character_id, order))}>✕</button>
             </div>
             <DamageRow shield={effectiveBars(c.bars, fx.filter((x) => x.character_id === c.id)).barreira.cur} onDamage={(n) => damage(c, n)} />
             <div className="combat-bars">
