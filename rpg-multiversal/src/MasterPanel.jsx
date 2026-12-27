@@ -4,6 +4,8 @@ import { charName, defaultData, dotText, uid, classText, npcType, NPC_TYPES, sof
 import { Empty, Modal, NpcBadge, Section } from './ui'
 import { BARS, barOf, effectiveBars } from './bars'
 import { SheetNumbers, SheetSort, sortSheets, useSheetSort } from './SheetSort'
+import AdaptModal from './AdaptModal'
+import { isAdaptive } from './monsters'
 import CardEditor from './CardEditor'
 import MasterShop from './MasterShop'
 import EventPanel from './EventPanel'
@@ -18,6 +20,7 @@ function Fichas({ profile }) {
   const [sort, setSort] = useSheetSort()
   const [players, setPlayers] = useState([])
   const [shareFor, setShareFor] = useState(null)
+  const [adapt, setAdapt] = useState(null)
   const [shared, setShared] = useState([])
   const [err, setErr] = useState('')
 
@@ -96,11 +99,13 @@ function Fichas({ profile }) {
           </div>
           <div className="col">
             <a className="btn small" href={'#/ficha/' + c.id}>Abrir</a>
+            {c.is_npc && isAdaptive(c) && <button className="btn small primary" onClick={() => setAdapt(c)}>Adaptar</button>}
             {c.is_npc && <button className="btn small" onClick={() => openShare(c)}>Compartilhar</button>}
             <button className="btn small danger" onClick={() => del(c)}>Apagar</button>
           </div>
         </div>
       ))}
+      {adapt && <AdaptModal monster={adapt} onClose={() => setAdapt(null)} onDone={() => { setAdapt(null); load() }} />}
       {shareFor && (
         <Modal onClose={() => setShareFor(null)}>
           <h3>Compartilhar {charName(shareFor)}</h3>
