@@ -14,6 +14,15 @@ export const statusOf = (c) => sum(c.data?.totals) || sum(c.data?.attrs)
 const BY = { nivel: levelOf, magiculas: manaOf, status: statusOf }
 const OPTIONS = [['recentes', 'Mais recentes'], ['nivel', 'Level'], ['magiculas', 'Magículas'], ['status', 'Status totais']]
 
+const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+/** A ficha tem todas as palavras da busca no nome, na raça, na classe ou no lugar? Ignora acentos e maiúsculas. */
+export function sheetMatches(c, q) {
+  const words = norm(q).split(/\s+/).filter(Boolean)
+  if (!words.length) return true
+  const text = norm([c.data?.name, c.data?.card_title, c.data?.race, c.data?.class, c.data?.place, c.data?.player_name].join(' '))
+  return words.every((w) => text.includes(w))
+}
+
 /** Ordena uma cópia da lista. Empate mantém a ordem original (mais recentes primeiro). */
 export function sortSheets(list, { by, asc }) {
   const val = BY[by]

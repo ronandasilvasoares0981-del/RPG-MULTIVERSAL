@@ -42,14 +42,14 @@ const VIDA = [[1, 500], [5, 700], [10, 1500], [15, 2800], [22, 5000], [30, 8500]
 export const readPower = (c) => {
   const d = damageOf(c, interp(DANO, Math.min(40, num(c.master_data?.level) || 1)))
   const t = toughnessOf(c)
-  return { ...d, dano: nice(d.dano), vida: nice(t.vida), odd: t.odd, status: statusOf(c) }
+  return { ...d, dano: nice(d.dano), pico: nice(d.pico), vida: nice(t.vida), odd: t.odd, status: statusOf(c) }
 }
-/** Um player na luta. O mestre pode digitar o dano por turno e quanto ele aguenta. */
-export const fighterOf = (c, dano, vida) => {
+/** Um player na luta. O mestre pode digitar o dano por turno, o maior ataque e quanto ele aguenta. */
+export const fighterOf = (c, dano, vida, pico) => {
   const r = readPower(c)
-  return { id: c.id, name: charName(c), level: Math.max(1, num(c.master_data?.level) || 1), vida: Math.max(1, num(vida) || r.vida), dano: Math.max(1, num(dano) || r.dano), status: r.status }
+  return { id: c.id, name: charName(c), level: Math.max(1, num(c.master_data?.level) || 1), vida: Math.max(1, num(vida) || r.vida), dano: Math.max(1, num(dano) || r.dano), pico: Math.max(1, num(pico) || r.pico, num(dano)), status: r.status }
 }
-export const fighterOfLevel = (level) => ({ id: 'nivel', name: `Player nível ${level}`, level, vida: nice(interp(VIDA, level)), dano: nice(interp(DANO, level)) })
+export const fighterOfLevel = (level) => ({ id: 'nivel', name: `Player nível ${level}`, level, vida: nice(interp(VIDA, level)), dano: nice(interp(DANO, level)), pico: nice(interp(DANO, level) * 1.5) })
 
 const geo = (l) => Math.exp(l.reduce((a, v) => a + Math.log(v), 0) / l.length)
 const median = (l) => { const s = [...l].sort((a, b) => a - b); return s[Math.floor((s.length - 1) / 2)] }

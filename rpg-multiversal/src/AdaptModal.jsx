@@ -3,7 +3,7 @@ import { supabase } from './supabase'
 import { charName } from './lib'
 import { Modal } from './ui'
 import { DIFFS, applyPlan, fighterOf, fighterOfLevel, plan, readPower } from './monsters'
-import { applyBoss, bossPlan, hitOf, isAdaptedBoss, isBossAdaptive, originalOf, restoreBoss } from './bosses'
+import { ATTACKS, applyBoss, bossPlan, hitOf, isAdaptedBoss, isBossAdaptive, originalOf, restoreBoss } from './bosses'
 
 const KEY = 'monstro-adaptar-2'
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {} } catch { return {} } }
@@ -13,7 +13,7 @@ const fmt = (n) => Number(n).toLocaleString('pt-BR')
 export default function AdaptModal({ monster, onClose, onDone }) {
   const [c, setC] = useState(null)
   const [players, setPlayers] = useState([])
-  const [st, setSt] = useState(() => ({ on: {}, dano: {}, vida: {}, level: 10, diff: 'normal', qty: 1, many: 4, ...read() }))
+  const [st, setSt] = useState(() => ({ on: {}, dano: {}, vida: {}, pico: {}, ataques: '', level: 10, diff: 'normal', qty: 1, many: 4, ...read() }))
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (patch) => setSt((s) => { const n = { ...s, ...patch }; try { localStorage.setItem(KEY, JSON.stringify(n)) } catch { /* vale só agora */ } return n })
@@ -40,10 +40,10 @@ export default function AdaptModal({ monster, onClose, onDone }) {
   const p = useMemo(() => {
     if (!c) return null
     if (boss) {
-      const team = chosen.length ? chosen.map((x) => fighterOf(x, st.dano[x.id], st.vida[x.id])) : Array.from({ length: many }, () => fighterOfLevel(level))
-      return bossPlan(c, team, { diff: st.diff, who: chosen.length ? '' : `${many} ${many > 1 ? 'players' : 'player'} de nível ${level}` })
+      const team = chosen.length ? chosen.map((x) => fighterOf(x, st.dano[x.id], st.vida[x.id], st.pico[x.id])) : Array.from({ length: many }, () => fighterOfLevel(level))
+      return bossPlan(c, team, { diff: st.diff, attacks: st.ataques, who: chosen.length ? '' : `${many} ${many > 1 ? 'players' : 'player'} de nível ${level}` })
     }
-    return plan(c, chosen.length ? chosen.map((x) => fighterOf(x, st.dano[x.id], st.vida[x.id])) : [fighterOfLevel(level)], { diff: st.diff, qty: st.qty })
+    return plan(c, chosen.length ? chosen.map((x) => fighterOf(x, st.dano[x.id], st.vida[x.id], st.pico[x.id])) : [fighterOfLevel(level)], { diff: st.diff, qty: st.qty })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [c, players, st])
   const src = c && boss ? originalOf(c) : c
@@ -73,7 +73,7 @@ export default function AdaptModal({ monster, onClose, onDone }) {
             {players.map((x) => (
               <div key={x.id} className="row wrap adapt-row">
                 <label className="inline grow" style={st.on[x.id] ? { flexBasis: '100%' } : undefined}><input type="checkbox" checked={!!st.on[x.id]} onChange={(e) => set({ on: { ...st.on, [x.id]: e.target.checked } })} style={{ width: 'auto' }} /> {charName(x)} <small className="muted">Nv {x.master_data?.level ?? 1}</small></label>
-                {st.on[x.id] && [['dano', 'Dano por turno'], ['vida', 'Aguenta']].map(([k, label]) => (
+                {st.on[x.id] && [['dano', 'Dano por turno'], ...(boss ? [['pico', 'Maior ataque']] : []), ['vida', 'Aguenta']].map(([k, label]) => (
                   <label key={k} className="inline small">{label}
                     <input type="number" min="1" inputMode="numeric" placeholder={String(power[x.id][k])} value={st[k][x.id] ?? ''} onChange={(e) => set({ [k]: { ...st[k], [x.id]: e.target.value } })} style={{ width: 110 }} aria-label={`${label} de ${charName(x)}`} />
                   </label>
@@ -91,6 +91,7 @@ export default function AdaptModal({ monster, onClose, onDone }) {
             {!chosen.length && <label className="inline">Level dos players <input type="number" min="1" max="100" value={st.level} onChange={(e) => set({ level: e.target.value })} style={{ width: 80 }} /></label>}
             {boss && !chosen.length && <label className="inline">Quantos players <input type="number" min="1" max="8" value={st.many} onChange={(e) => set({ many: e.target.value })} style={{ width: 70 }} /></label>}
             {!boss && <label className="inline">Quantidade <input type="number" min="1" max="50" value={st.qty} onChange={(e) => set({ qty: e.target.value })} style={{ width: 80 }} /></label>}
+            {boss && <label className="inline">Ataques para cair <input type="number" min="1" max="100" placeholder={String(ATTACKS[st.diff])} value={st.ataques} onChange={(e) => set({ ataques: e.target.value })} style={{ width: 80 }} /></label>}
             <div className="row seg" role="group" aria-label="Dificuldade">
               {DIFFS.map(([k, l]) => <button key={k} type="button" className={'btn small' + (st.diff === k ? ' primary' : '')} aria-pressed={st.diff === k} onClick={() => set({ diff: k })}>{l}</button>)}
             </div>
@@ -100,6 +101,7 @@ export default function AdaptModal({ monster, onClose, onDone }) {
             {boss
               ? <p style={{ margin: '4px 0' }}>Nível {p.level} · {fmt(p.total)} de Vida ({p.phases} × {fmt(p.phase)}){p.chance != null && <> · chance de vitória: cerca de {Math.round(p.chance * 20) * 5}%</>}</p>
               : <p style={{ margin: '4px 0' }}>Nível {p.level} · {p.qty > 1 ? `${p.qty} × ${fmt(p.each)} = ${fmt(p.total)}` : fmt(p.each)} de Vida</p>}
+            {boss && !p.hearts && <p className="small" style={{ margin: '2px 0' }}>Aguenta uns {Math.max(1, Math.round(p.total / p.pico))} ataques de {fmt(p.pico)} ({p.top}). Recompensa sugerida: <b>{fmt(p.xp)} de XP</b> para cada player.</p>}
             {boss && p.hearts && <p className="small muted" style={{ margin: '2px 0' }}>Este boss tira Corações, então só a Vida dele muda. Marque só quem causa dano.</p>}
             {skills.filter(hitFor).map((s) => {
               const h = hitFor(s)

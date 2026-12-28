@@ -1,6 +1,8 @@
 // Bosses que se ajustam ao grupo. Diferente dos monstros (src/monsters.js), a ficha não precisa de receita:
 // o original fica guardado em master_data.adapt_base e tudo sai dele, então dá para adaptar de novo ou voltar.
-//   números de Vida (fases, barreira, cura, limite de golpe, dano no preparo) seguem o dano por turno do grupo;
+//   a Vida é o maior ataque do grupo vezes o número de ataques da dificuldade (4, 6 ou 9), e nunca menos que alguns turnos do grupo inteiro;
+//   os outros números de Vida (barreira, cura, dano no preparo) crescem na mesma proporção; o limite por golpe deixa passar o maior ataque;
+//   o XP segue o nível do boss e o número de ataques;
 //   números de dano seguem a Vida de cada player;
 //   status seguem os do grupo, para os testes continuarem difíceis;
 //   a força de cada player é lida da ficha (src/power.js): dados, custos, Magículas, passivas e defesas;
@@ -74,16 +76,14 @@ const SAVE_LEVEL = 15
 function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }
 
 /** Chance de o grupo vencer se o golpe comum tirar k da Vida de quem leva. */
-export function winChance(a, fighters, k, runs = 400) {
-  const sum = fighters.reduce((t, x) => t + x.dano, 0)
-  const each = (sum * turnsOf(a)) / a.phases
+export function winChance(a, fighters, k, each, runs = 400) {
   let wins = 0
   for (let n = 0; n < runs; n += 1) {
     const r = rng(n * 7919 + 17)
     const vida = fighters.map(() => 1)
     const saved = fighters.map((x) => x.level < SAVE_LEVEL)
     let ph = 0; let hp = each; let ult = 0; let done = false
-    for (let t = 1; t <= 30 && !done; t += 1) {
+    for (let t = 1; t <= 60 && !done; t += 1) {
       let hit = 0
       fighters.forEach((x, i) => { if (vida[i] > 0) hit += x.dano * (0.5 + r()) })
       hp -= hit
@@ -112,19 +112,29 @@ export function winChance(a, fighters, k, runs = 400) {
   return wins / runs
 }
 
-/** fighters: [{ name, level, dano, vida, status }], de fighterOf. */
-export function bossPlan(c, fighters, { diff = 'normal', who = '' } = {}) {
+/** Quantos dos maiores ataques do grupo o boss aguenta em cada dificuldade. */
+export const ATTACKS = { facil: 4, normal: 6, dificil: 9 }
+const PACE = { facil: 0.8, normal: 1, dificil: 1.3 }
+
+/** fighters: [{ name, level, dano, pico, vida, status }], de fighterOf. */
+export function bossPlan(c, fighters, { diff = 'normal', who = '', attacks = 0 } = {}) {
   const o = originalOf(c)
   const a = anatomy(o)
   const sum = fighters.reduce((t, x) => t + x.dano, 0)
-  const phase = nice((sum * turnsOf(a)) / a.phases)
+  const n = Math.max(1, Math.min(100, Math.round(num(attacks)) || ATTACKS[diff] || 6))
+  const top = fighters.reduce((b, x) => ((x.pico || x.dano) > (b.pico || b.dano) ? x : b))
+  const pico = top.pico || top.dano
+  // com um número digitado, vale só ele. Boss com mais fases aguenta um pouco mais.
+  const life = a.hearts ? sum * turnsOf(a) : num(attacks) > 0 ? pico * n : Math.max(pico * n * (1 + 0.08 * (a.phases - 2)), sum * turnsOf(a) * PACE[diff])
+  const phase = nice(life / a.phases)
   const goal = target(baseChance(a.story), diff)
   let lo = 0.02; let hi = 1.6
-  for (let i = 0; i < 9; i += 1) { const mid = (lo + hi) / 2; if (winChance(a, fighters, mid) > goal) lo = mid; else hi = mid }
+  for (let i = 0; i < 9; i += 1) { const mid = (lo + hi) / 2; if (winChance(a, fighters, mid, phase) > goal) lo = mid; else hi = mid }
   const k = (lo + hi) / 2
   const avgLevel = fighters.reduce((t, x) => t + x.level, 0) / fighters.length
   const level = Math.max(1, Math.round(avgLevel + Math.min(80, Math.max(0, num(o.master_data?.level) - 30))))
-  return { a, level, status: groupStatus(fighters), diff, phase, phases: a.phases, total: phase * a.phases, fv: phase / a.phase, k, hearts: a.hearts, chance: a.hearts ? null : winChance(a, fighters, k, 800), fighters, who: who || fighters.map((x) => x.name).join(', ') }
+  const xp = nice(xpForLevel(level) * 0.28 * n)
+  return { a, level, xp, attacks: n, top: top.name, pico, status: groupStatus(fighters), diff, phase, phases: a.phases, total: phase * a.phases, fv: phase / a.phase, k, hearts: a.hearts, chance: a.hearts ? null : winChance(a, fighters, k, phase, 800), fighters, who: who || fighters.map((x) => x.name).join(', ') }
 }
 
 const lowMedian = (l) => { const s = [...l].sort((x, y) => x - y); return s[Math.floor((s.length - 1) / 2)] }
@@ -196,7 +206,7 @@ function fixDef(p, s) {
 function storyFor(p, story) {
   let t = story.replace(/^TESTE[^\n]*\n[\s\S]*?\n\n/m, '')
   const lines = t.split('\n').flatMap((l) => {
-    if (/Dificuldade:/.test(l)) return [l.replace(/Dificuldade:[^\n]*/, `Dificuldade: adaptada para ${p.who}.${p.chance == null ? '' : ` Chance de vitória: cerca de ${Math.round(p.chance * 20) * 5}%.`}`)]
+    if (/Dificuldade:/.test(l)) return [l.replace(/Dificuldade:[^\n]*/, `Dificuldade: adaptada para ${p.who}.${p.chance == null ? '' : ` Chance de vitória: cerca de ${Math.round(p.chance * 20) * 5}%.`}`), `Recompensa: ${fmt(p.xp)} de XP para cada player que lutar.`]
     if (/recebe só 2% do dano|já está na escala d(os três|eles)/.test(l)) return ['• Cada golpe traz o dano de cada player. Não use a regra dos 2%. Bonecas recebem o número do dono.']
     if (/Se a Elysia entrar na luta|As fases são a luta de verdade|Estas fases são a luta de verdade|some 50\.000 em cada fase/.test(l)) return []
     if (/^• Espalhe os golpes/.test(l)) return ['• Espalhe os golpes entre todos os players.']
@@ -204,12 +214,13 @@ function storyFor(p, story) {
   })
   t = lines.join('\n')
   const ally = t.indexOf('SE FOR ALIADO')
-  if (ally < 0) return rescale(t, p)
+  const limit = (x) => (p.hearts ? x : x.replace(/(Nenhum golpe ou magia tira mais de )[\d.]+/, (_, w) => `${w}${fmt(nice(p.pico))}`))
+  if (ally < 0) return limit(rescale(t, p))
   // o dano dele como aliado acompanha o dano do grupo
   const end = t.indexOf('\n\n', ally)
   const roll = maxDice(t.slice(ally, end))
   const n = dice(roll * p.fv)
-  return rescale(t.slice(0, ally), p) + t.slice(ally, end).replace(/média [\d.]+/, `média ${fmt(n.avg)}`).replace(DICE, n.roll) + rescale(t.slice(end), p)
+  return limit(rescale(t.slice(0, ally), p)) + t.slice(ally, end).replace(/média [\d.]+/, `média ${fmt(n.avg)}`).replace(DICE, n.roll) + limit(rescale(t.slice(end), p))
 }
 
 /** Reescreve a ficha para o grupo e guarda o original. */

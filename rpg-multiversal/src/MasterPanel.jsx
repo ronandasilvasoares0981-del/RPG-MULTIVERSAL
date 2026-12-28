@@ -3,7 +3,7 @@ import { supabase } from './supabase'
 import { charName, defaultData, dotText, uid, classText, npcType, NPC_TYPES, softSlash } from './lib'
 import { Empty, Modal, NpcBadge, Section } from './ui'
 import { BARS, barOf, effectiveBars } from './bars'
-import { SheetNumbers, SheetSort, sortSheets, useSheetSort } from './SheetSort'
+import { SheetNumbers, SheetSort, sortSheets, useSheetSort, sheetMatches } from './SheetSort'
 import AdaptModal from './AdaptModal'
 import { isBossAdaptive } from './bosses'
 import { add, arrange, drop, place, switchMode } from './order'
@@ -20,6 +20,7 @@ function Fichas({ profile }) {
   const [list, setList] = useState([])
   const [filter, setFilter] = useState('todas')
   const [sort, setSort] = useSheetSort()
+  const [q, setQ] = useState('')
   const [players, setPlayers] = useState([])
   const [shareFor, setShareFor] = useState(null)
   const [adapt, setAdapt] = useState(null)
@@ -70,7 +71,7 @@ function Fichas({ profile }) {
     }
   }
 
-  const shown = sortSheets(list.filter((c) => (filter === 'todas' ? true : filter === 'players' ? !c.is_npc : npcType(c) === filter)), sort)
+  const shown = sortSheets(list.filter((c) => (filter === 'todas' ? true : filter === 'players' ? !c.is_npc : npcType(c) === filter)).filter((c) => sheetMatches(c, q)), sort)
 
   return (
     <Section title="Todas as fichas" right={(
@@ -86,8 +87,10 @@ function Fichas({ profile }) {
           <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>
         ))}
       </div>
+      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={filter === 'boss' ? 'Pesquisar boss por nome, raça ou classe…' : 'Pesquisar por nome, raça ou classe…'} aria-label="Pesquisar fichas" autoComplete="off" style={{ margin: '4px 0 8px' }} />
       <SheetSort sort={sort} onChange={setSort} />
-      {shown.length === 0 && <Empty>Nenhuma ficha.</Empty>}
+      {q.trim() && shown.length > 0 && <p className="muted small" style={{ margin: '4px 0' }}>{shown.length} {shown.length > 1 ? 'fichas encontradas' : 'ficha encontrada'}</p>}
+      {shown.length === 0 && <Empty>{q.trim() ? `Nada com “${q.trim()}” aqui.` : 'Nenhuma ficha.'}</Empty>}
       {shown.map((c) => (
         <div key={c.id} className="skill">
           <div className="avatar" style={c.photo_url ? { backgroundImage: `url(${c.photo_url})` } : null}>{!c.photo_url && '🛡'}</div>
@@ -279,6 +282,7 @@ function Combate({ profile }) {
   const [showStats, setShowStats] = useState(() => { try { return localStorage.getItem('rpgm:combat-stats') !== '0' } catch { return true } })
   useEffect(() => { try { localStorage.setItem('rpgm:combat-stats', showStats ? '1' : '0') } catch { /* ignora */ } }, [showStats])
   // quem aparece na lista de adicionar: todos, players, npc, monstro ou boss
+  const [find, setFind] = useState('')
   const [who, setWho] = useState(() => { try { return localStorage.getItem('rpgm:combat-who') || 'todos' } catch { return 'todos' } })
   useEffect(() => { try { localStorage.setItem('rpgm:combat-who', who) } catch { /* ignora */ } }, [who])
 
@@ -406,6 +410,7 @@ function Combate({ profile }) {
   const options = all
     .filter((c) => !inCombat.has(c.id) && (who === 'todos' || (who === 'players' ? !c.is_npc : npcType(c) === who)))
     .sort((a, b) => charName(a).localeCompare(charName(b), 'pt-BR'))
+  const found = options.filter((c) => sheetMatches(c, find))
   const addAll = (list) => change((s) => {
     const has = new Set(s.entries.map((e) => e.character_id))
     return add(s, list.filter((c) => !has.has(c.id)).map((c) => ({ character_id: c.id, init: 0, name: c.data?.name || '' })), order)
@@ -432,9 +437,10 @@ function Combate({ profile }) {
         <label className="inline combat-toggle"><input type="checkbox" checked={showStats} onChange={(e) => setShowStats(e.target.checked)} /> Status e substatus</label>
         <button className="btn danger" onClick={() => { if (confirm('Zerar o combate?')) change(() => ({ round: 1, turn: 0, entries: [] })) }}>Zerar</button>
         <div className="row wrap combat-add">
-          <select value="" style={{ width: 'auto' }} onChange={(e) => { const c = all.find((x) => x.id === e.target.value); if (c) addAll([c]) }} aria-label="Adicionar ao combate">
-            <option value="">+ Adicionar…</option>
-            {options.map((c) => <option key={c.id} value={c.id}>{charName(c)}{c.is_npc ? ` (${NPC_TYPES.find(([k]) => k === npcType(c))?.[1]})` : ''}</option>)}
+          <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Pesquisar…" aria-label="Pesquisar quem adicionar" autoComplete="off" style={{ width: 170 }} />
+          <select value="" style={{ width: 'auto' }} onChange={(e) => { const c = all.find((x) => x.id === e.target.value); if (c) { addAll([c]); setFind('') } }} aria-label="Adicionar ao combate">
+            <option value="">{find.trim() ? (found.length ? `+ Adicionar… (${found.length})` : 'Nada encontrado') : '+ Adicionar…'}</option>
+            {found.map((c) => <option key={c.id} value={c.id}>{charName(c)}{c.is_npc ? ` (${NPC_TYPES.find(([k]) => k === npcType(c))?.[1]})` : ''}</option>)}
           </select>
           <select value={who} style={{ width: 'auto' }} onChange={(e) => setWho(e.target.value)} aria-label="Quem aparece na lista">
             <option value="todos">Todos</option>

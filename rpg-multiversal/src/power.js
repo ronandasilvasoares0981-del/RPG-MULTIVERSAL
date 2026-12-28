@@ -1,5 +1,6 @@
 // Força de um player lida da própria ficha, para o Adaptar.
 //   dano: média por turno em uma luta de 8 rodadas, contando dados, custo, Magículas, recuperação e conjurações por turno;
+//   pico: o maior ataque ou turno descrito na ficha, em média, sem o limite de golpe dos chefes;
 //   vida: quanto ele aguenta (Vida, Barreira, defesas prontas, reduções e curas das passivas);
 //   status: Foco, Físico, Mental e substatus, para o inimigo ficar na mesma altura nos testes.
 
@@ -52,7 +53,7 @@ function actionsOf(c, magMax) {
     const wait = num((/recarga de (\d+) turnos?/i.exec(desc) || [])[1])
     const many = /golpe separado|\d+ (golpes|unhas|flechas|dardos)|por rodada/i.test(`${dmg}\n${desc}`)
     const whole = toN((/combate inteiro[^\n]*?cerca de (\d+(?:\.\d{3})*)/i.exec(desc) || [])[1])
-    if (whole) { out.push({ name: s.name, v: whole, cost, once: true, spread: true }); continue }
+    if (whole) { out.push({ name: s.name, v: whole, top: toN((MEDIA.exec(dmg) || [])[1]), cost, once: true, spread: true }); continue }
     // turnos inteiros, com o custo na mesma linha ou no título do bloco
     let head = null
     let found = false
@@ -69,14 +70,14 @@ function actionsOf(c, magMax) {
         else if (head) rows.push({ v, cost: head.cost, capped: /limite/i.test(line) })
       }
       const capped = rows.find((r) => r.capped)
-      if (capped) push({ v: capped.v, cost: capped.cost, turn: true })
+      if (capped) push({ v: capped.v, top: Math.max(...rows.map((r) => r.v)), cost: capped.cost, turn: true })
       else rows.forEach((r) => push({ ...r, turn: true }))
     }
     // o golpe da própria magia ou estilo
     if (s.kind === 'passivas') continue
     const own = toN((MEDIA.exec(NOT_HIT.test(dmg) ? '' : dmg) || [])[1]) || avgExpr(dmg.split('•')[0])
     const written = own || (found ? 0 : desc.split('\n').filter((l) => !NOT_HIT.test(l)).map(exprIn).find((v) => v > 0) || 0)
-    if (written > 0) out.push({ name: s.name, v: many ? written : Math.min(written, ONE_HIT), cost, once, wait, turn: s.kind === 'estilos' && !once })
+    if (written > 0) out.push({ name: s.name, v: many ? written : Math.min(written, ONE_HIT), top: written, cost, once, wait, turn: s.kind === 'estilos' && !once })
   }
   return out
 }
@@ -138,7 +139,8 @@ export function damageOf(c, base) {
   if (t.why) why.unshift(t.why)
   const read = total / ROUNDS
   const dano = Math.max(1, read > 0 ? Math.max(read, base * 0.4) : base)
-  return { dano, why: read > 0 && read >= base * 0.4 ? [...new Set(why)].slice(0, 3) : ['nível do player'], casts, mag: max, back: Math.round(back) }
+  const pico = Math.max(dano, ...acts.filter((a) => !a.cost || a.cost <= max).map((a) => a.top ?? a.v))
+  return { dano, pico, why: read > 0 && read >= base * 0.4 ? [...new Set(why)].slice(0, 3) : ['nível do player'], casts, mag: max, back: Math.round(back) }
 }
 
 /** Quanto a ficha aguenta, já com reduções, bloqueios e curas das passivas. */
