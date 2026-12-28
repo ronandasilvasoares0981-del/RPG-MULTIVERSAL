@@ -1,8 +1,11 @@
 import { useState } from 'react'
-import { RANKS, fmtQty, uid } from '../lib'
+import { RANKS, fmtQty, isElement, uid } from '../lib'
 import { Empty, QtyInput, Section } from '../ui'
 import { ImageButton, Lightbox } from '../Images'
 import { Modal } from '../ui'
+
+const ITEM_KINDS = [['arma', 'Arma'], ['armadura', 'Armadura'], ['acessorio', 'Acessório']]
+const elName = (n) => String(n || '').replace(/^\s*elementos?\s*/i, '').trim()
 
 export default function ItensTab({ ctx }) {
   const { char, setCol, canEdit, master } = ctx
@@ -14,11 +17,29 @@ export default function ItensTab({ ctx }) {
   const pickView = (v) => { setView(v); try { localStorage.setItem('rpgm:items-view', v) } catch { /* ignora */ } }
   const [detail, setDetail] = useState(null) // id do item aberto na grade
   const [editId, setEditId] = useState(null) // item com nome/descrição em edição (só o mestre)
+  // elemento do item (só o mestre): o banco calcula o bônus e escreve na descrição (passiva Força dos Elementos)
+  const elements = (char.master_data?.subclasses || []).filter((s) => isElement(s.name)).map((s) => elName(s.name)).filter(Boolean)
+  const hasPower = (char.skills?.passivas || []).some((s) => s?.name === 'Força dos Elementos')
+  const itemElement = (it) => master && hasPower && (elements.length > 0 || it.el) && (
+    <div className="row wrap">
+      <select value={it.el?.n || ''} style={{ width: 'auto' }} aria-label="Elemento do item"
+        onChange={(e) => patchItem(it.id, { el: e.target.value ? { e: e.target.value, n: e.target.value, k: it.el?.k || 'acessorio' } : undefined })}>
+        <option value="">Sem elemento</option>
+        {[...new Set([...(it.el?.n ? [it.el.n] : []), ...elements])].map((n) => <option key={n}>{n}</option>)}
+      </select>
+      {it.el && (
+        <select value={it.el.k} style={{ width: 'auto' }} aria-label="Tipo do item" onChange={(e) => patchItem(it.id, { el: { ...it.el, k: e.target.value } })}>
+          {ITEM_KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </select>
+      )}
+    </div>
+  )
   // nome e descrição: campos editáveis para o mestre (salvam enquanto digita)
   const itemText = (it, big) => editId === it.id ? (
     <div className="item-edit stack tight">
       <input value={it.name || ''} onChange={(e) => patchItem(it.id, { name: e.target.value })} placeholder="Nome do item" aria-label="Nome do item" />
       <textarea rows={big ? 6 : 4} value={it.desc || ''} onChange={(e) => patchItem(it.id, { desc: e.target.value })} placeholder="Descrição" aria-label="Descrição do item" />
+      {itemElement(it)}
       <div className="row"><button type="button" className="btn small primary" onClick={() => setEditId(null)}>Pronto</button><small className="muted">salva automaticamente</small></div>
     </div>
   ) : null
