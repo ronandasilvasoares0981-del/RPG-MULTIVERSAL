@@ -171,7 +171,8 @@ begin
        or new.is_npc is distinct from old.is_npc
        or new.owner_id is distinct from old.owner_id
        or new.share_token is distinct from old.share_token
-       or new.coins is distinct from old.coins then
+       or new.coins is distinct from old.coins
+       or new.event_coins is distinct from old.event_coins then
       raise exception 'Campo reservado ao mestre';
     end if;
     -- substatus (Força, Defesa, Velocidade, Inteligência, Sabedoria, Pontaria, Furtividade, Concentração): só o mestre

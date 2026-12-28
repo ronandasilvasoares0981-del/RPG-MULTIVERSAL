@@ -65,11 +65,12 @@ alter table shop_purchases alter column price type bigint;
 drop function if exists shop_overview(uuid);
 create or replace function shop_overview(p_char uuid)
 returns table (id uuid, name text, description text, image text, kind text, category text, price bigint,
-               stock integer, max_per_player integer, payload jsonb, sold bigint, mine bigint)
+               stock integer, max_per_player integer, payload jsonb, sold bigint, mine bigint, currency text)
 language sql stable security definer set search_path = public as $$
   select i.id, i.name, i.description, i.image, i.kind, i.category, i.price, i.stock, i.max_per_player, i.payload,
          coalesce((select sum(p.qty) from shop_purchases p where p.item_id = i.id), 0),
-         coalesce((select sum(p.qty) from shop_purchases p where p.item_id = i.id and p.character_id = p_char), 0)
+         coalesce((select sum(p.qty) from shop_purchases p where p.item_id = i.id and p.character_id = p_char), 0),
+         i.currency
     from shop_items i
    where i.active and can_see_character(p_char)
    order by i.sort, i.created_at;
@@ -80,7 +81,7 @@ grant execute on function shop_overview(uuid) to authenticated;
 create or replace function buy_item(p_char uuid, p_item uuid, p_qty integer default 1) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
-  ch characters; it shop_items; sold int; mine int; cost bigint; per bigint; skey text; list jsonb; pl jsonb;
+  ch characters; it shop_items; sold int; mine int; cost bigint; pay_n bigint; pay_v bigint; per bigint; skey text; list jsonb; pl jsonb;
 begin
   if p_qty is null or p_qty < 1 or p_qty > 99 then raise exception 'Quantidade inválida'; end if;
   select * into ch from characters where id = p_char for update;
@@ -105,7 +106,10 @@ begin
   if it.max_per_player is not null and mine + p_qty > it.max_per_player then raise exception 'Limite por personagem atingido'; end if;
 
   cost := it.price * p_qty;
-  if ch.coins < cost then raise exception 'Moedas insuficientes'; end if;
+  pay_v := case when it.currency = 'virada' then cost else 0 end;
+  pay_n := cost - pay_v;
+  if ch.coins < pay_n then raise exception 'Moedas insuficientes'; end if;
+  if ch.event_coins < pay_v then raise exception 'Moedas da Virada insuficientes'; end if;
 
   perform set_config('app.bypass', '1', true);
   if it.kind = 'habilidade' then
@@ -113,7 +117,7 @@ begin
       'id', gen_random_uuid()::text, 'name', it.name, 'description', it.description,
       'cost', coalesce(pl->>'cost', ''), 'damage', coalesce(pl->>'damage', ''), 'range', coalesce(pl->>'range', ''),
       'rank', case when pl->>'rank' in ('F','E','D','C','B','A','S','Definitivo','Único','Lendário','Divino') then pl->>'rank' else 'F' end, 'source', 'loja'));
-    update characters set coins = coins - cost, skills = jsonb_set(skills, array[skey], list, true) where id = p_char;
+    update characters set coins = coins - pay_n, event_coins = event_coins - pay_v, skills = jsonb_set(skills, array[skey], list, true) where id = p_char;
   else
     per := greatest(1, coalesce(nullif(pl->>'qty', '')::bigint, 1)) * p_qty;
     list := coalesce(ch.data->'items', '[]'::jsonb);
@@ -124,10 +128,10 @@ begin
     else
       list := list || jsonb_build_array(jsonb_build_object('id', gen_random_uuid()::text, 'name', it.name, 'qty', per, 'desc', it.description, 'source', 'loja'));
     end if;
-    update characters set coins = coins - cost, data = jsonb_set(data, '{items}', list, true) where id = p_char;
+    update characters set coins = coins - pay_n, event_coins = event_coins - pay_v, data = jsonb_set(data, '{items}', list, true) where id = p_char;
   end if;
-  insert into shop_purchases (item_id, character_id, qty, price) values (p_item, p_char, p_qty, it.price);
-  return jsonb_build_object('coins', ch.coins - cost, 'name', it.name, 'kind', it.kind, 'paid', cost);
+  insert into shop_purchases (item_id, character_id, qty, price, currency) values (p_item, p_char, p_qty, it.price, it.currency);
+  return jsonb_build_object('coins', ch.coins - pay_n, 'event_coins', ch.event_coins - pay_v, 'name', it.name, 'kind', it.kind, 'paid', cost, 'currency', it.currency);
 end $$;
 grant execute on function buy_item(uuid, uuid, integer) to authenticated;
 
@@ -191,6 +195,7 @@ begin
     new.bars := '{"vida":{"cur":100,"max":100},"sanidade":{"cur":100,"max":100},"stamina":{"cur":100,"max":100}}'::jsonb;
     new.skills := '{"magias":[],"passivas":[],"estilos":[]}'::jsonb;
     new.coins := 0;
+    new.event_coins := 0;
   end if;
   return new;
 end $$;
@@ -203,21 +208,43 @@ declare
   privileged boolean;
 begin
   privileged := coalesce(current_setting('app.bypass', true), '') = '1' or is_master();
+  -- proteção contra ficha "esvaziada": um aparelho que recebeu a ficha incompleta não pode salvar por cima
+  if coalesce(current_setting('app.bypass', true), '') <> '1' and jsonb_typeof(old.data) = 'object' then
+    if (old.data ? 'name') and (new.data is null or jsonb_typeof(new.data) <> 'object' or not (new.data ? 'name')) then
+      raise exception 'A ficha chegou incompleta (sem o nome) e não foi salva. Recarregue a página.';
+    end if;
+    if (select count(*) from jsonb_object_keys(old.data)) >= 4
+       and jsonb_typeof(new.data) = 'object'
+       and (select count(*) from jsonb_object_keys(new.data)) * 2 < (select count(*) from jsonb_object_keys(old.data)) then
+      raise exception 'A ficha chegou incompleta e não foi salva (proteção contra perda de dados). Recarregue a página.';
+    end if;
+  end if;
   if not privileged then
     if new.master_data is distinct from old.master_data
        or new.bars is distinct from old.bars
        or new.is_npc is distinct from old.is_npc
        or new.owner_id is distinct from old.owner_id
        or new.share_token is distinct from old.share_token
-       or new.coins is distinct from old.coins then
+       or new.coins is distinct from old.coins
+       or new.event_coins is distinct from old.event_coins then
       raise exception 'Campo reservado ao mestre';
     end if;
     -- substatus (Força, Defesa, Velocidade, Inteligência, Sabedoria, Pontaria, Furtividade, Concentração): só o mestre
     if coalesce(new.data->'attrs', '{}'::jsonb) is distinct from coalesce(old.data->'attrs', '{}'::jsonb) then
       raise exception 'Substatus são reservados ao mestre';
     end if;
+    -- estilos de luta: o player adiciona, edita e remove, mas não mexe no rank
+    -- (estilo novo nasce no F; um estilo que já existia mantém o rank que tinha)
     if coalesce(new.skills->'estilos', '[]'::jsonb) is distinct from coalesce(old.skills->'estilos', '[]'::jsonb) then
-      raise exception 'Estilos de luta são reservados ao mestre';
+      new.skills := jsonb_set(coalesce(new.skills, '{}'::jsonb), '{estilos}', coalesce((
+        select jsonb_agg(case when jsonb_typeof(e.value) = 'object'
+                              then jsonb_set(e.value, '{rank}', to_jsonb(coalesce(
+                                     (select nullif(o.value->>'rank', '') from jsonb_array_elements(
+                                        case when jsonb_typeof(old.skills->'estilos') = 'array' then old.skills->'estilos' else '[]'::jsonb end) o
+                                      where o.value->>'id' = e.value->>'id' limit 1), 'F')))
+                              else e.value end order by e.ord)
+        from jsonb_array_elements(case when jsonb_typeof(new.skills->'estilos') = 'array' then new.skills->'estilos' else '[]'::jsonb end)
+             with ordinality as e(value, ord)), '[]'::jsonb));
     end if;
     foreach k in array array['magias', 'passivas'] loop
       n := jsonb_array_length(coalesce(old.skills->k, '[]'::jsonb));

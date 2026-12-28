@@ -25,8 +25,13 @@ do $$ begin
 exception when duplicate_table or duplicate_object then null; end $$;
 
 alter table map_markers enable row level security;
-drop policy if exists map_markers_read on map_markers;
-create policy map_markers_read on map_markers for select to authenticated using (visible or is_master());
+-- a regra nova (de migracao-mapa-party.sql) usa can_see_map_char: se ela já existe, não volta para a antiga
+do $$ begin
+  if to_regprocedure('public.can_see_map_char(uuid)') is null then
+    drop policy if exists map_markers_read on map_markers;
+    create policy map_markers_read on map_markers for select to authenticated using (visible or is_master());
+  end if;
+end $$;
 drop policy if exists map_markers_master on map_markers;
 create policy map_markers_master on map_markers for all to authenticated using (is_master()) with check (is_master());
 grant select, insert, update, delete on map_markers to authenticated;

@@ -13,13 +13,15 @@ alter table shop_purchases alter column price type bigint;
 drop function if exists shop_overview(uuid);
 drop function if exists adjust_coins(uuid, integer, boolean);
 
+drop function if exists shop_overview(uuid);
 create or replace function shop_overview(p_char uuid)
 returns table (id uuid, name text, description text, image text, kind text, category text, price bigint,
-               stock integer, max_per_player integer, payload jsonb, sold bigint, mine bigint)
+               stock integer, max_per_player integer, payload jsonb, sold bigint, mine bigint, currency text)
 language sql stable security definer set search_path = public as $$
   select i.id, i.name, i.description, i.image, i.kind, i.category, i.price, i.stock, i.max_per_player, i.payload,
          coalesce((select sum(p.qty) from shop_purchases p where p.item_id = i.id), 0),
-         coalesce((select sum(p.qty) from shop_purchases p where p.item_id = i.id and p.character_id = p_char), 0)
+         coalesce((select sum(p.qty) from shop_purchases p where p.item_id = i.id and p.character_id = p_char), 0),
+         i.currency
     from shop_items i
    where i.active and can_see_character(p_char)
    order by i.sort, i.created_at;
@@ -29,7 +31,7 @@ grant execute on function shop_overview(uuid) to authenticated;
 create or replace function buy_item(p_char uuid, p_item uuid, p_qty integer default 1) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
-  ch characters; it shop_items; sold int; mine int; cost bigint; per bigint; skey text; list jsonb; pl jsonb;
+  ch characters; it shop_items; sold int; mine int; cost bigint; pay_n bigint; pay_v bigint; per bigint; skey text; list jsonb; pl jsonb;
 begin
   if p_qty is null or p_qty < 1 or p_qty > 99 then raise exception 'Quantidade inválida'; end if;
   select * into ch from characters where id = p_char for update;
@@ -54,7 +56,10 @@ begin
   if it.max_per_player is not null and mine + p_qty > it.max_per_player then raise exception 'Limite por personagem atingido'; end if;
 
   cost := it.price * p_qty;
-  if ch.coins < cost then raise exception 'Moedas insuficientes'; end if;
+  pay_v := case when it.currency = 'virada' then cost else 0 end;
+  pay_n := cost - pay_v;
+  if ch.coins < pay_n then raise exception 'Moedas insuficientes'; end if;
+  if ch.event_coins < pay_v then raise exception 'Moedas da Virada insuficientes'; end if;
 
   perform set_config('app.bypass', '1', true);
   if it.kind = 'habilidade' then
@@ -62,7 +67,7 @@ begin
       'id', gen_random_uuid()::text, 'name', it.name, 'description', it.description,
       'cost', coalesce(pl->>'cost', ''), 'damage', coalesce(pl->>'damage', ''), 'range', coalesce(pl->>'range', ''),
       'rank', case when pl->>'rank' in ('F','E','D','C','B','A','S','Definitivo','Único','Lendário','Divino') then pl->>'rank' else 'F' end, 'source', 'loja'));
-    update characters set coins = coins - cost, skills = jsonb_set(skills, array[skey], list, true) where id = p_char;
+    update characters set coins = coins - pay_n, event_coins = event_coins - pay_v, skills = jsonb_set(skills, array[skey], list, true) where id = p_char;
   else
     per := greatest(1, coalesce(nullif(pl->>'qty', '')::bigint, 1)) * p_qty;
     list := coalesce(ch.data->'items', '[]'::jsonb);
@@ -73,10 +78,10 @@ begin
     else
       list := list || jsonb_build_array(jsonb_build_object('id', gen_random_uuid()::text, 'name', it.name, 'qty', per, 'desc', it.description, 'source', 'loja'));
     end if;
-    update characters set coins = coins - cost, data = jsonb_set(data, '{items}', list, true) where id = p_char;
+    update characters set coins = coins - pay_n, event_coins = event_coins - pay_v, data = jsonb_set(data, '{items}', list, true) where id = p_char;
   end if;
-  insert into shop_purchases (item_id, character_id, qty, price) values (p_item, p_char, p_qty, it.price);
-  return jsonb_build_object('coins', ch.coins - cost, 'name', it.name, 'kind', it.kind, 'paid', cost);
+  insert into shop_purchases (item_id, character_id, qty, price, currency) values (p_item, p_char, p_qty, it.price, it.currency);
+  return jsonb_build_object('coins', ch.coins - pay_n, 'event_coins', ch.event_coins - pay_v, 'name', it.name, 'kind', it.kind, 'paid', cost, 'currency', it.currency);
 end $$;
 grant execute on function buy_item(uuid, uuid, integer) to authenticated;
 
