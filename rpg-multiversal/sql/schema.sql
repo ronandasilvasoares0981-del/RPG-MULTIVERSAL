@@ -1214,9 +1214,9 @@ begin
   if p_delta is not null then cur := cur + p_delta; end if;
   cap := bar_cap(p_char, p_key, mx);
   if p_key = 'barreira' then
-    -- nunca negativa; dar mais do que cabe aumenta o máximo
+    -- nunca negativa e nunca passa do limite; só quem não tem limite (máximo 0) ganha um com o que receber
     cur := greatest(0, cur);
-    if cur > cap and p_max is null then mx := mx + (cur - cap); cap := bar_cap(p_char, p_key, mx); end if;
+    if mx = 0 and cur > cap and p_max is null then mx := mx + (cur - cap); cap := bar_cap(p_char, p_key, mx); end if;
   end if;
   cur := least(greatest(cur, -999999), cap);
   b := jsonb_set(b, array[p_key], coalesce(b->p_key, '{}'::jsonb) || jsonb_build_object('cur', cur, 'max', mx));

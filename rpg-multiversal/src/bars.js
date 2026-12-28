@@ -83,10 +83,10 @@ export const pctSigned = (cur, max) => (max > 0 ? Math.min(100, Math.round((cur 
 export const adjustBar = (bar, delta, cap = bar.max) => ({ ...bar, cur: clamp((Number(bar.cur) || 0) + delta, BAR_MIN, cap) })
 /** Máximo real de uma barra (base + estados). */
 export const barCap = (key, bar, effects) => effectiveBars({ [key]: bar }, effects)[key].max
-/** Barreira: nunca fica negativa, e dar mais do que cabe aumenta o máximo. */
+/** Barreira: nunca fica negativa nem passa do limite. Só quem não tem limite (máximo 0) ganha um com o que receber. */
 export const setBarrier = (bar, cur, effects) => {
   const want = Math.max(0, Math.round(cur) || 0)
-  const max = (Number(bar.max) || 0) + Math.max(0, want - barCap('barreira', bar, effects))
+  const max = Number(bar.max) || Math.max(0, want - barCap('barreira', bar, effects))
   return { ...bar, cur: Math.min(want, barCap('barreira', { ...bar, max }, effects)), max }
 }
 export const setBarMax = (bar, max) => {

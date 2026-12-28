@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import { charName, defaultData, dotText, uid, classText, npcType, NPC_TYPES, softSlash } from './lib'
 import { Empty, Modal, NpcBadge, Section } from './ui'
-import { BARS, barOf, effectiveBars } from './bars'
+import { BARS, barOf, effectiveBars, setBarrier } from './bars'
 import { SheetNumbers, SheetSort, sortSheets, useSheetSort, sheetMatches } from './SheetSort'
 import AdaptModal from './AdaptModal'
 import { isBossAdaptive } from './bosses'
@@ -362,7 +362,7 @@ function Combate({ profile }) {
     setAll((l) => l.map((x) => {
       if (x.id !== c.id) return x
       const b = bar(x, key)
-      return { ...x, bars: { ...(x.bars || {}), [key]: key === 'barreira' ? { ...b, cur: Math.max(0, b.cur + delta), max: Math.max(b.max, b.cur + delta) } : { ...b, cur: b.cur + delta } } }
+      return { ...x, bars: { ...(x.bars || {}), [key]: key === 'barreira' ? setBarrier(b, b.cur + delta, fx.filter((e) => e.character_id === c.id)) : { ...b, cur: b.cur + delta } } }
     }))
     const { data, error } = await supabase.rpc('master_bar', { p_char: c.id, p_key: key, p_delta: delta })
     if (error) {

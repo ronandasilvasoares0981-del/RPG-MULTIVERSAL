@@ -71,7 +71,7 @@ export function BarControl({ def, bar, onChange, effects }) {
           <NumInput live={false} value={bar.max} onCommit={setMax} aria-label={`${def.label} máximo`} title="Confirme com Enter ou saindo do campo" />
         </label>
       </div>
-      {barrier && <small className="muted">Máximo 0 = sem barreira. Se somar mais do que cabe, o máximo aumenta junto.</small>}
+      {barrier && <small className="muted">O Máximo é o limite: somar barreira nunca passa dele. Máximo 0 = sem barreira.</small>}
     </div>
   )
 }
