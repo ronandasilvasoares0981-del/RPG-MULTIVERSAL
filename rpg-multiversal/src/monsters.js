@@ -4,6 +4,7 @@
 //   como aliado: 'ajuda': pct do dano por turno de um player | 'cura_player': pct da Vida do player curado
 // nivel (opcional): quantos níveis acima do grupo ele fica
 import { ATTRS, charName, xpForLevel } from './lib'
+import { damageOf, groupStatus, statusOf, toughnessOf } from './power'
 
 export const DIFFS = [['facil', 'Fácil', 0.7], ['normal', 'Normal', 1], ['dificil', 'Difícil', 1.4]]
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0)
@@ -37,21 +38,17 @@ const interp = (pts, x) => {
 const DANO = [[1, 60], [5, 120], [10, 900], [15, 3000], [22, 9000], [30, 25000], [40, 45000], [50, 120000], [75, 300000], [100, 450000]]
 const VIDA = [[1, 500], [5, 700], [10, 1500], [15, 2800], [22, 5000], [30, 8500], [36, 20000], [50, 60000], [75, 200000], [100, 400000]]
 
-/** Dano por turno estimado: a maior "média" escrita nas magias e estilos, com um teto pela Vida da ficha. */
-export function guessDamage(c) {
-  const vida = Math.max(1, num(c.bars?.vida?.max))
-  const medias = [...(c.skills?.magias || []), ...(c.skills?.estilos || [])]
-    .map((s) => String(s?.damage || ''))
-    .filter((t) => !/cura|resist|bloque|barreira|escudo/i.test(t))
-    .flatMap((t) => [...t.matchAll(/m[ée]dia(?:\s+de)?\s+([\d.]+)/gi)].map((m) => num(m[1].replace(/\D/g, ''))))
-  const best = Math.min(Math.max(0, ...medias), vida * 4)
-  return nice(Math.max(best, interp(DANO, Math.min(40, num(c.master_data?.level) || 1))))
+/** O que a ficha diz sobre a força do player (ver src/power.js). */
+export const readPower = (c) => {
+  const d = damageOf(c, interp(DANO, Math.min(40, num(c.master_data?.level) || 1)))
+  const t = toughnessOf(c)
+  return { ...d, dano: nice(d.dano), vida: nice(t.vida), odd: t.odd, status: statusOf(c) }
 }
-/** Vida que o golpe precisa vencer: Vida máxima + Barreira que está de pé agora. */
-export const fighterOf = (c, dano) => ({
-  id: c.id, name: charName(c), level: Math.max(1, num(c.master_data?.level) || 1),
-  vida: Math.max(1, num(c.bars?.vida?.max)) + Math.max(0, num(c.bars?.barreira?.cur)), dano: Math.max(1, num(dano) || guessDamage(c))
-})
+/** Um player na luta. O mestre pode digitar o dano por turno e quanto ele aguenta. */
+export const fighterOf = (c, dano, vida) => {
+  const r = readPower(c)
+  return { id: c.id, name: charName(c), level: Math.max(1, num(c.master_data?.level) || 1), vida: Math.max(1, num(vida) || r.vida), dano: Math.max(1, num(dano) || r.dano), status: r.status }
+}
 export const fighterOfLevel = (level) => ({ id: 'nivel', name: `Player nível ${level}`, level, vida: nice(interp(VIDA, level)), dano: nice(interp(DANO, level)) })
 
 const geo = (l) => Math.exp(l.reduce((a, v) => a + Math.log(v), 0) / l.length)
@@ -70,7 +67,7 @@ export function plan(c, fighters, { diff = 'normal', qty = 1 } = {}) {
     const k = g.pct * (g.tipo === 'cura_player' ? 1 : f)
     return { main: dice(median(fighters.map((x) => x.vida)) * k), by: fighters.map((x) => ({ name: x.name, ...dice(x.vida * k) })) }
   }
-  return { level, qty: q, each, total: each * q, hits: Object.fromEntries(Object.entries(recipe.golpes).map(([id, g]) => [id, { ...hit(g), tipo: g.tipo }])) }
+  return { level, qty: q, each, total: each * q, status: groupStatus(fighters), hits: Object.fromEntries(Object.entries(recipe.golpes).map(([id, g]) => [id, { ...hit(g), tipo: g.tipo }])) }
 }
 
 /** Reescreve a ficha com os números do plano. Só mexe em level, Vida, Magículas, substatus e no topo dos textos. */
@@ -87,7 +84,9 @@ export function applyPlan(c, p) {
   const list = (l) => (l || []).map(skill)
   const w = recipe.pesos || Array(8).fill(1)
   const keys = ['forca', 'defesa', 'pontaria', 'sabedoria', 'velocidade', 'furtividade', 'concentracao', 'inteligencia']
-  const attrs = Object.fromEntries(ATTRS.map(({ key }) => [key, Math.max(1, Math.round(p.level * 8 * (w[keys.indexOf(key)] ?? 1)))]))
+  // nunca muito abaixo dos status do grupo, para os testes continuarem valendo
+  const unit = Math.max(p.level * 8, (p.status?.attrs || 0) * 0.7)
+  const attrs = Object.fromEntries(ATTRS.map(({ key }) => [key, Math.max(1, Math.round(unit * (w[keys.indexOf(key)] ?? 1)))]))
   const avg = (...k) => Math.round((k.reduce((a, x) => a + attrs[x], 0) / k.length) * 1.2)
   const name = charName(c)
   const acts = Math.max(1, num(recipe.acoes) || 1)

@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase'
 import { charName } from './lib'
 import { Modal } from './ui'
-import { DIFFS, applyPlan, fighterOf, fighterOfLevel, guessDamage, plan } from './monsters'
-import { applyBoss, bossPlan, hitOf, isAdaptedBoss, isBossAdaptive, originalOf, restoreBoss, toughness } from './bosses'
+import { DIFFS, applyPlan, fighterOf, fighterOfLevel, plan, readPower } from './monsters'
+import { applyBoss, bossPlan, hitOf, isAdaptedBoss, isBossAdaptive, originalOf, restoreBoss } from './bosses'
 
-const KEY = 'monstro-adaptar'
+const KEY = 'monstro-adaptar-2'
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {} } catch { return {} } }
 const fmt = (n) => Number(n).toLocaleString('pt-BR')
 
@@ -13,7 +13,7 @@ const fmt = (n) => Number(n).toLocaleString('pt-BR')
 export default function AdaptModal({ monster, onClose, onDone }) {
   const [c, setC] = useState(null)
   const [players, setPlayers] = useState([])
-  const [st, setSt] = useState(() => ({ on: {}, dano: {}, level: 10, diff: 'normal', qty: 1, many: 4, ...read() }))
+  const [st, setSt] = useState(() => ({ on: {}, dano: {}, vida: {}, level: 10, diff: 'normal', qty: 1, many: 4, ...read() }))
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (patch) => setSt((s) => { const n = { ...s, ...patch }; try { localStorage.setItem(KEY, JSON.stringify(n)) } catch { /* vale só agora */ } return n })
@@ -33,16 +33,17 @@ export default function AdaptModal({ monster, onClose, onDone }) {
   }, [monster.id])
 
   const boss = !!c && isBossAdaptive(c)
+  const power = useMemo(() => Object.fromEntries(players.map((x) => [x.id, readPower(x)])), [players])
   const chosen = players.filter((p) => st.on[p.id])
   const level = Math.max(1, Math.min(100, Math.floor(Number(st.level)) || 1))
   const many = Math.max(1, Math.min(8, Math.floor(Number(st.many)) || 1))
   const p = useMemo(() => {
     if (!c) return null
     if (boss) {
-      const team = chosen.length ? chosen.map((x) => ({ ...fighterOf(x, st.dano[x.id]), vida: toughness(x) })) : Array.from({ length: many }, () => fighterOfLevel(level))
+      const team = chosen.length ? chosen.map((x) => fighterOf(x, st.dano[x.id], st.vida[x.id])) : Array.from({ length: many }, () => fighterOfLevel(level))
       return bossPlan(c, team, { diff: st.diff, who: chosen.length ? '' : `${many} ${many > 1 ? 'players' : 'player'} de nível ${level}` })
     }
-    return plan(c, chosen.length ? chosen.map((x) => fighterOf(x, st.dano[x.id])) : [fighterOfLevel(level)], { diff: st.diff, qty: st.qty })
+    return plan(c, chosen.length ? chosen.map((x) => fighterOf(x, st.dano[x.id], st.vida[x.id])) : [fighterOfLevel(level)], { diff: st.diff, qty: st.qty })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [c, players, st])
   const src = c && boss ? originalOf(c) : c
@@ -68,14 +69,20 @@ export default function AdaptModal({ monster, onClose, onDone }) {
         <div className="stack">
           <div>
             <b>Quem vai lutar?</b>
-            <p className="muted small" style={{ margin: '4px 0' }}>Sem ninguém marcado, vale o level escolhido abaixo.</p>
+            <p className="muted small" style={{ margin: '4px 0' }}>A conta usa dano, custo, Magículas, passivas, defesas e status da ficha. Digite um número para trocar. Sem ninguém marcado, vale o level escolhido abaixo.</p>
             {players.map((x) => (
               <div key={x.id} className="row wrap adapt-row">
-                <label className="inline grow"><input type="checkbox" checked={!!st.on[x.id]} onChange={(e) => set({ on: { ...st.on, [x.id]: e.target.checked } })} style={{ width: 'auto' }} /> {charName(x)} <small className="muted">Nv {x.master_data?.level ?? 1}</small></label>
-                {st.on[x.id] && (
-                  <label className="inline small">Dano por turno
-                    <input type="number" min="1" inputMode="numeric" placeholder={String(guessDamage(x))} value={st.dano[x.id] ?? ''} onChange={(e) => set({ dano: { ...st.dano, [x.id]: e.target.value } })} style={{ width: 110 }} aria-label={`Dano por turno de ${charName(x)}`} />
+                <label className="inline grow" style={st.on[x.id] ? { flexBasis: '100%' } : undefined}><input type="checkbox" checked={!!st.on[x.id]} onChange={(e) => set({ on: { ...st.on, [x.id]: e.target.checked } })} style={{ width: 'auto' }} /> {charName(x)} <small className="muted">Nv {x.master_data?.level ?? 1}</small></label>
+                {st.on[x.id] && [['dano', 'Dano por turno'], ['vida', 'Aguenta']].map(([k, label]) => (
+                  <label key={k} className="inline small">{label}
+                    <input type="number" min="1" inputMode="numeric" placeholder={String(power[x.id][k])} value={st[k][x.id] ?? ''} onChange={(e) => set({ [k]: { ...st[k], [x.id]: e.target.value } })} style={{ width: 110 }} aria-label={`${label} de ${charName(x)}`} />
                   </label>
+                ))}
+                {st.on[x.id] && (
+                  <small className="muted" style={{ flexBasis: '100%' }}>
+                    Dano lido de: {power[x.id].why.join(' + ')} · {fmt(power[x.id].mag)} Magículas{power[x.id].back > 0 && `, +${fmt(power[x.id].back)} por turno`} · até {power[x.id].casts} {power[x.id].casts > 1 ? 'magias' : 'magia'} por turno
+                    {power[x.id].odd > 0 && <b> · A Barreira de {fmt(power[x.id].odd)} ficou fora da conta, por ser alta demais. Se for de verdade, digite quanto aguenta.</b>}
+                  </small>
                 )}
               </div>
             ))}

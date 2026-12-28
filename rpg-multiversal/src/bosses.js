@@ -2,9 +2,12 @@
 // o original fica guardado em master_data.adapt_base e tudo sai dele, então dá para adaptar de novo ou voltar.
 //   números de Vida (fases, barreira, cura, limite de golpe, dano no preparo) seguem o dano por turno do grupo;
 //   números de dano seguem a Vida de cada player;
+//   status seguem os do grupo, para os testes continuarem difíceis;
+//   a força de cada player é lida da ficha (src/power.js): dados, custos, Magículas, passivas e defesas;
 //   a força do golpe é achada simulando a luta até a chance de vitória bater com a dificuldade do boss.
 import { charName, xpForLevel } from './lib'
 import { dice, nice } from './monsters'
+import { groupStatus } from './power'
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0)
 const fmt = (n) => Math.round(n).toLocaleString('pt-BR')
@@ -18,12 +21,6 @@ export const originalOf = (c) => {
 }
 export const isBossAdaptive = (c) => c?.master_data?.npc_type === 'boss' && (!!c.master_data.adapt_base || HEAD.test(String(c?.data?.story || '')))
 export const isAdaptedBoss = (c) => !!c?.master_data?.adapt_base
-
-/** Vida que o golpe precisa vencer: as defesas prontas da ficha (ex.: Guarda Primordial) contam junto. */
-export const toughness = (c) => {
-  const ready = (c.skills?.passivas || []).map((s) => toN(/DEFESA PRONTA • ([\d.]+)/.exec(String(s?.description || ''))?.[1]))
-  return Math.max(1, num(c.bars?.vida?.max) + Math.max(0, num(c.bars?.barreira?.cur)), ...ready)
-}
 
 const baseChance = (story) => {
   const t = (/Dificuldade:([^\n]*)/i.exec(story)?.[1] || '').toLowerCase()
@@ -115,7 +112,7 @@ export function winChance(a, fighters, k, runs = 400) {
   return wins / runs
 }
 
-/** fighters: [{ name, level, dano, vida }] com vida = toughness(ficha). */
+/** fighters: [{ name, level, dano, vida, status }], de fighterOf. */
 export function bossPlan(c, fighters, { diff = 'normal', who = '' } = {}) {
   const o = originalOf(c)
   const a = anatomy(o)
@@ -127,7 +124,7 @@ export function bossPlan(c, fighters, { diff = 'normal', who = '' } = {}) {
   const k = (lo + hi) / 2
   const avgLevel = fighters.reduce((t, x) => t + x.level, 0) / fighters.length
   const level = Math.max(1, Math.round(avgLevel + Math.min(80, Math.max(0, num(o.master_data?.level) - 30))))
-  return { a, level, phase, phases: a.phases, total: phase * a.phases, fv: phase / a.phase, k, hearts: a.hearts, chance: a.hearts ? null : winChance(a, fighters, k, 800), fighters, who: who || fighters.map((x) => x.name).join(', ') }
+  return { a, level, status: groupStatus(fighters), diff, phase, phases: a.phases, total: phase * a.phases, fv: phase / a.phase, k, hearts: a.hearts, chance: a.hearts ? null : winChance(a, fighters, k, 800), fighters, who: who || fighters.map((x) => x.name).join(', ') }
 }
 
 const lowMedian = (l) => { const s = [...l].sort((x, y) => x - y); return s[Math.floor((s.length - 1) / 2)] }
@@ -220,13 +217,20 @@ export function applyBoss(c, p) {
   const o = originalOf(c)
   const base = c.master_data.adapt_base || { data: { story: o.data?.story || '', attrs: o.data?.attrs || {}, totals: o.data?.totals || {} }, level: o.master_data?.level ?? 1, class_level: o.master_data?.class_level ?? null, bars: o.bars, skills: o.skills }
   const f = p.level / Math.max(1, num(o.master_data?.level))
-  const grow = (obj) => Object.fromEntries(Object.entries(obj || {}).map(([k, v]) => [k, num(v) >= 9e6 ? v : Math.max(1, Math.round(num(v) * f))]))
+  // o boss fica um pouco acima da média de status do grupo, mantendo os pontos fortes e fracos dele
+  const over = p.diff === 'facil' ? 0.9 : p.diff === 'dificil' ? 1.25 : 1.1
+  const grow = (obj, ref) => {
+    const l = Object.values(obj || {}).map(num).filter((v) => v > 0 && v < 9e6)
+    const mid = l.length ? l.reduce((t, v) => t + v, 0) / l.length : 0
+    const g = Math.max(f, mid && ref ? (ref * over) / mid : 0)
+    return Object.fromEntries(Object.entries(obj || {}).map(([k, v]) => [k, num(v) >= 9e6 ? v : Math.max(1, Math.round(num(v) * g))]))
+  }
   const bar = o.bars?.barreira
   const shield = nice(num(bar?.max) * p.fv)
   const own = (s) => (p.fighters.length > 1 && !p.hearts ? { ...s, description: String(s.description || '').replace(/Role (o dano )?uma vez para todos( na área)?\./g, 'Role o dado de cada player.') } : s)
   const each = (l) => (l || []).map((s) => own(skillFor(p, s)))
   return {
-    data: { ...c.data, name: charName(c), story: storyFor(p, String(o.data?.story || '')), attrs: grow(o.data?.attrs), totals: grow(o.data?.totals) },
+    data: { ...c.data, name: charName(c), story: storyFor(p, String(o.data?.story || '')), attrs: grow(o.data?.attrs, p.status?.attrs), totals: grow(o.data?.totals, p.status?.totals) },
     master_data: { ...c.master_data, level: p.level, class_level: p.level, xp_next: xpForLevel(p.level), adapt_base: base },
     bars: { ...o.bars, vida: { cur: p.total, max: p.total }, ...(num(bar?.max) > 0 ? { barreira: { cur: shield, max: shield } } : {}) },
     skills: { ...o.skills, magias: each(o.skills?.magias), estilos: each(o.skills?.estilos), passivas: (o.skills?.passivas || []).map((s) => ({ ...s, description: rescale(s.description, p) })) }
