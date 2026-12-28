@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { fmtQty, uid } from '../lib'
 import { QtyInput, Section } from '../ui'
+import CustoRanks from '../CustoRanks'
 import { classRows, countPoints, pendingPoints, startNotes } from '../points'
 
 const SHOW = 8
@@ -61,7 +62,7 @@ export default function Anotacoes({ ctx }) {
         )}
         <div className="note-tiles">
           {total('Pontos de Status', 'para distribuir', 'status')}
-          {total('Pontos de Upgrade', 'criar ou melhorar magia', 'upgrade')}
+          {total('Pontos de Upgrade', 'magia, passiva comum ou de raça', 'upgrade')}
         </div>
         <div>
           <h4 style={{ margin: '0 0 6px' }}>Pontos de classe</h4>
@@ -73,6 +74,7 @@ export default function Anotacoes({ ctx }) {
             </div>
           )}
         </div>
+        <CustoRanks open />
         <div>
           <h4 style={{ margin: '0 0 6px' }}>Histórico</h4>
           <ul className="history">

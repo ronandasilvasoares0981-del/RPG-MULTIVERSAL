@@ -705,6 +705,14 @@ label.check span { flex: 1; }
 .coin-table table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 0.88rem; }
 .coin-table th, .coin-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 .coin-table td:first-child { display: flex; align-items: center; gap: 6px; }
+.rank-costs { margin: 0 0 10px; }
+.rank-costs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 0 24px; align-items: start; }
+.rank-costs td:first-child { display: table-cell; }
+.rank-costs .rank { min-width: 28px; height: 26px; margin-right: 6px; vertical-align: middle; }
+.rank-costs .rank-long { font-size: 0.62rem; }
+.rank-costs h5 { margin: 14px 0 4px; font-size: 0.9rem; }
+.rank-costs ul { margin: 0; padding-left: 18px; font-size: 0.88rem; }
+.rank-costs li { margin: 3px 0; }
 .coin-input select { min-width: 9.5em; }
 .coin-ico.c-platina { background: radial-gradient(circle at 35% 30%, #ffffff, #cfeaff 50%, #6f9fc4); }
 

@@ -1,3 +1,4 @@
+import CustoRanks from '../CustoRanks'
 import { useState } from 'react'
 import { supabase } from '../supabase'
 import { RANKS, SKILL_TYPES, TYPED_KINDS, fmtQty, rankClass, skillType, skillTypeName, uid } from '../lib'
@@ -228,6 +229,7 @@ export default function SkillsTab({ ctx }) {
         <button type="button" className="btn small" onClick={() => ctx.setSkillSub(null)}>← Escolher outro caminho</button>
         <h3>{PATH_NAME[sub]}</h3>
       </div>
+      {TYPED_KINDS.includes(sub) && <CustoRanks />}
       <SkillList key={sub} ctx={ctx} kind={sub} />
     </Section>
   )
