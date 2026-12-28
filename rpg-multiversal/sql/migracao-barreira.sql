@@ -58,6 +58,7 @@ begin
     from effects e, jsonb_array_elements(coalesce(e.mods, '[]'::jsonb)) x
    where e.character_id = cid and x->>'target' = k;
   mx := greatest(1, round(coalesce((b->>'max')::numeric, case when k = 'barreira' then 0 else 1 end) * (1 + p / 100) + f));
+  if k = 'barreira' then mx := greatest(mx, coalesce(nullif(b->>'party', '')::numeric, 0)); end if;
   cu := least(coalesce((b->>'cur')::numeric, 0), mx);
   return least(100, round(cu * 100 / mx))::int;
 end $$;
@@ -94,7 +95,9 @@ language sql stable security definer set search_path = public as $$
     greatest(case when p_key = 'barreira' then 0 else 1 end, coalesce(p_base, case when p_key = 'barreira' then 0 else 1 end))::numeric
       * (1 + coalesce(sum(case when coalesce(m->>'kind', 'pct') <> 'flat' then (m->>'value')::numeric end), 0) / 100)
       + coalesce(sum(case when m->>'kind' = 'flat' then (m->>'value')::numeric end), 0)
-  )::int)
+  )::int,
+    -- limite de barreira que vem da party (ver party_shield)
+    case when p_key = 'barreira' then coalesce((select nullif(c.bars#>>'{barreira,party}', '')::numeric::int from characters c where c.id = p_char), 0) else 0 end)
   from effects e
   cross join lateral jsonb_array_elements(case when jsonb_typeof(e.mods) = 'array' then e.mods else '[]'::jsonb end) m
   where e.character_id = p_char and m->>'target' = p_key and (m->>'value') ~ '^-?[0-9]+(\.[0-9]+)?$'

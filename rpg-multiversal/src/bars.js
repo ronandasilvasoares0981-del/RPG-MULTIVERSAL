@@ -11,7 +11,12 @@ export const BARS = [
 ]
 const isOptional = (key) => !!BARS.find((b) => b.key === key)?.optional
 /** Barra guardada na ficha, com os valores padrão de quem ainda não tem (100; barreira 0). */
-export const barOf = (bars, key) => ({ cur: Number(bars?.[key]?.cur) || 0, max: Number(bars?.[key]?.max) || (isOptional(key) ? 0 : 100) })
+export const barOf = (bars, key) => ({
+  cur: Number(bars?.[key]?.cur) || 0, max: Number(bars?.[key]?.max) || (isOptional(key) ? 0 : 100),
+  // barreira: party = limite recebido da party (o banco calcula); share = dá o próprio limite para a party
+  ...(isOptional(key) && Number(bars?.[key]?.party) > 0 ? { party: Number(bars[key].party) } : {}),
+  ...(isOptional(key) && bars?.[key]?.share ? { share: true } : {})
+})
 /** Barras que aparecem fora do Sistema: a Barreira só quando existe. */
 export const shownBars = (ebars) => BARS.filter((b) => !b.optional || ebars[b.key]?.max > 0)
 export const BAR_MIN = -999999
@@ -73,7 +78,7 @@ export const effectiveBars = (bars, effects) => {
   BARS.forEach((b) => {
     const lo = b.optional ? 0 : 1
     const bar = bars?.[b.key] || { cur: 0, max: lo }
-    const max = Math.max(lo, applyMods(Number(bar.max) || lo, effects, b.key))
+    const max = Math.max(lo, applyMods(Number(bar.max) || lo, effects, b.key), b.optional ? Number(bar.party) || 0 : 0)
     out[b.key] = { ...bar, cur: Math.min(b.optional ? Math.max(0, Number(bar.cur) || 0) : bar.cur, max), max }
   })
   return out

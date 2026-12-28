@@ -72,6 +72,11 @@ export function BarControl({ def, bar, onChange, effects }) {
         </label>
       </div>
       {barrier && <small className="muted">O Máximo é o limite: somar barreira nunca passa dele. Máximo 0 = sem barreira.</small>}
+      {barrier && (
+        <label className="check">
+          <input type="checkbox" checked={!!bar.share} onChange={(e) => onChange({ ...bar, share: e.target.checked })} /><span>Dar este limite para a party toda</span>
+        </label>
+      )}
     </div>
   )
 }

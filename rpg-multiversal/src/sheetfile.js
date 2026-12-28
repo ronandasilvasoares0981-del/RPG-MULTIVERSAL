@@ -27,7 +27,7 @@ const HELP = {
 
 export function exportSheet(char) {
   const bars = {}
-  BARS.forEach((b) => { bars[FILE_BARS[b.key][0]] = barOf(char.bars, b.key) })
+  BARS.forEach((b) => { const { cur, max } = barOf(char.bars, b.key); bars[FILE_BARS[b.key][0]] = { cur, max } })
   return JSON.stringify({ app: 'rpg-multiversal', v: 2, _ajuda: HELP, data: char.data, master_data: { ...char.master_data, xp_next: xpForLevel(char.master_data?.level) }, bars, skills: char.skills }, null, 2)
 }
 
@@ -64,7 +64,7 @@ function readBars(file, current, warn) {
     const max = num(isObj(raw) ? raw.max ?? raw.cur : raw)
     const cur = num(isObj(raw) ? raw.cur ?? raw.max : raw)
     if (max === null || cur === null) { warn(`Não entendi o valor da barra ${label}; ela não vai mudar.`); return }
-    out[key] = { cur, max: Math.max(0, max) }
+    out[key] = { ...out[key], cur, max: Math.max(0, max) }
   })
   // Magicula substituiu a Stamina: se o arquivo trouxer as duas, vale a Magicula
   const stamina = byName.stamina

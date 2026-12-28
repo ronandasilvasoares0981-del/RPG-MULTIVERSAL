@@ -5,6 +5,7 @@ import { ATTR_TARGETS, BARS, barOf, effectiveBars, effectMods, modLabel, targetL
 import { EFFECT_CATALOG, iconKey } from '../fxcatalog'
 import { BarControl, BarMeter } from '../BarUI'
 import ModsEditor from '../ModsEditor'
+import { fmtQty } from '../lib'
 import { Empty, Fx, Section } from '../ui'
 
 const blank = { kind: 'debuff', icon: '', name: '', description: '', duration: '', mods: [] }
@@ -77,7 +78,7 @@ export default function SistemaTab({ ctx }) {
             <div key={b.key} className="stack tight">
               <BarControl def={b} bar={bars[b.key] || barOf(bars, b.key)} effects={effects} onChange={setBar(b.key)} />
               {ebars[b.key].max !== (bars[b.key]?.max ?? 0) && (
-                <small className="muted">Máximo real com efeitos: <strong>{ebars[b.key].max}</strong> (base {bars[b.key]?.max})</small>
+                <small className="muted">{ebars[b.key].party && ebars[b.key].party === ebars[b.key].max ? 'Limite agora, pela party' : 'Máximo real com efeitos'}: <strong>{fmtQty(ebars[b.key].max)}</strong> (base {fmtQty(bars[b.key]?.max ?? 0)})</small>
               )}
             </div>
           ))}
