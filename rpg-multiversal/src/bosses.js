@@ -16,6 +16,27 @@ const fmt = (n) => Math.round(n).toLocaleString('pt-BR')
 const toN = (s) => num(String(s).replace(/\./g, ''))
 const HEAD = /(\d+) FASES DE ([\d.]+) DE VIDA/
 
+const LIMIT = /(Um player sozinho tira no máximo )([\d.]+)( de Vida por rodada)/
+/** Quanto de Vida um player sozinho pode tirar por rodada, lido das regras escritas na ficha. 0 = sem limite. */
+export const lifeLimit = (c) => toN(LIMIT.exec(String(c?.data?.story || ''))?.[2] || 0)
+/** Quanto do dano entra. A Barreira não tem limite; o que passa dela para na conta do player na rodada. */
+export function limitHit({ limit, used = 0, shield = 0, amount, pierce = false }) {
+  const onShield = pierce ? 0 : Math.min(Math.max(0, shield), amount)
+  const vida = limit > 0 ? Math.min(amount - onShield, Math.max(0, limit - used)) : amount - onShield
+  return { onShield, vida, lost: amount - onShield - vida }
+}
+/** Vida que cada player já tirou deste boss na rodada, guardada na entrada do combate. */
+export const hitsIn = (entry, round) => (entry?.hits?.round === round ? entry.hits.by || {} : {})
+export const addHit = (st, id, round, who, vida) => ({ ...st, entries: st.entries.map((e) => (e.character_id === id ? { ...e, hits: { round, by: { ...hitsIn(e, round), [who]: Math.max(0, (hitsIn(e, round)[who] || 0) + vida) } } } : e)) })
+/** Adaptar de novo refaz o texto a partir do original: o limite que estava na ficha continua, com o mesmo número. */
+const keepLimit = (c, story) => {
+  const n = lifeLimit(c)
+  if (!n) return story
+  if (LIMIT.test(story)) return story.replace(LIMIT, (_, a, x, b) => a + fmt(n) + b)
+  const line = `• Um player sozinho tira no máximo ${fmt(n)} de Vida por rodada, somando tudo. O que passar disso é perdido.`
+  return /REGRAS D[OAE][^\n]*\n/.test(story) ? story.replace(/REGRAS D[OAE][^\n]*\n/, (x) => `${x}${line}\n`) : `${story.trimEnd()}\n\n${line}`
+}
+
 /** Ficha como era antes de adaptar. */
 export const originalOf = (c) => {
   const b = c?.master_data?.adapt_base
@@ -241,7 +262,7 @@ export function applyBoss(c, p) {
   const own = (s) => (p.fighters.length > 1 && !p.hearts ? { ...s, description: String(s.description || '').replace(/Role (o dano )?uma vez para todos( na área)?\./g, 'Role o dado de cada player.') } : s)
   const each = (l) => (l || []).map((s) => own(skillFor(p, s)))
   return {
-    data: { ...c.data, name: charName(c), story: storyFor(p, String(o.data?.story || '')), attrs: grow(o.data?.attrs, p.status?.attrs), totals: grow(o.data?.totals, p.status?.totals) },
+    data: { ...c.data, name: charName(c), story: keepLimit(c, storyFor(p, String(o.data?.story || ''))), attrs: grow(o.data?.attrs, p.status?.attrs), totals: grow(o.data?.totals, p.status?.totals) },
     master_data: { ...c.master_data, level: p.level, class_level: p.level, xp_next: xpForLevel(p.level), adapt_base: base },
     bars: { ...o.bars, vida: { cur: p.total, max: p.total }, ...(num(bar?.max) > 0 ? { barreira: { cur: shield, max: shield } } : {}) },
     skills: { ...o.skills, magias: each(o.skills?.magias), estilos: each(o.skills?.estilos), passivas: (o.skills?.passivas || []).map((s) => ({ ...s, description: rescale(s.description, p) })) }
