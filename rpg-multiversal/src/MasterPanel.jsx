@@ -5,7 +5,7 @@ import { Empty, Modal, NpcBadge, Section } from './ui'
 import { BARS, barOf, effectiveBars, setBarrier } from './bars'
 import { SheetNumbers, SheetSort, sortSheets, useSheetSort, sheetMatches } from './SheetSort'
 import AdaptModal from './AdaptModal'
-import { isBossAdaptive } from './bosses'
+import { addHit, hitsIn, isBossAdaptive, lifeLimit, limitHit } from './bosses'
 import { add, arrange, drop, place, switchMode } from './order'
 import { isAdaptive } from './monsters'
 import CardEditor from './CardEditor'
@@ -213,23 +213,51 @@ function BarAmount({ label, onApply }) {
   )
 }
 
-/** Dano normal: gasta a Barreira primeiro e o resto sai da Vida. */
-function DamageRow({ shield, onDamage }) {
+/**
+ * Dano normal: gasta a Barreira primeiro e o resto sai da Vida.
+ * Boss com limite por player na ficha: o mestre diz quem bateu e o que passar do limite da rodada é perdido.
+ */
+function DamageRow({ shield, onDamage, limit = 0, players = [], turnId = '', hits = {}, onReset }) {
   const [v, setV] = useState('')
+  const [pick, setPick] = useState({ turn: '', id: '' })
+  const [pierce, setPierce] = useState(false)
+  const [busy, setBusy] = useState(false)
   const n = parseAmount(v)
-  const onShield = Math.min(shield, n)
-  const go = () => { if (n > 0) { onDamage(n); setV('') } }
+  // na vez de um player, é ele quem bateu; a escolha à mão vale até a vez passar
+  const chosen = pick.turn === turnId ? pick.id : turnId
+  const who = chosen === 'livre' || players.some((x) => x.id === chosen) ? chosen : ''
+  const capped = limit > 0 && who !== 'livre'
+  const used = hits[who] || 0
+  const cut = limitHit({ limit: capped ? limit : 0, used, shield, amount: n, pierce: limit > 0 && pierce })
+  const ready = n > 0 && !busy && (!limit || !!who)
+  const go = async () => {
+    if (!ready) return
+    setBusy(true)
+    const ok = await onDamage(n, { who: capped ? who : '', pierce: limit > 0 && pierce })
+    setBusy(false)
+    if (ok) { setV(''); setPierce(false) }
+  }
   return (
     <div className="damage-row">
       <label>Dano
         <input value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') go() }}
           inputMode="decimal" placeholder="Valor" aria-label="Dano recebido" />
       </label>
-      <button type="button" className="btn danger" disabled={!n} onClick={go}>Aplicar dano</button>
+      {limit > 0 && (
+        <select value={who} style={{ width: 'auto' }} onChange={(e) => setPick({ turn: turnId, id: e.target.value })} aria-label="Quem bateu">
+          <option value="">Quem bateu?</option>
+          {players.map((x) => <option key={x.id} value={x.id}>{charName(x)}</option>)}
+          <option value="livre">Outro (sem limite)</option>
+        </select>
+      )}
+      {limit > 0 && <label className="inline small"><input type="checkbox" checked={pierce} onChange={(e) => setPierce(e.target.checked)} style={{ width: 'auto' }} /> Atravessa a Barreira</label>}
+      <button type="button" className="btn danger" disabled={!ready} onClick={go}>Aplicar dano</button>
       <small className="muted">
         {n > 0
-          ? [onShield > 0 && `Barreira −${fmtN(onShield)}`, n > onShield && `Vida −${fmtN(n - onShield)}`].filter(Boolean).join(' · ')
-          : 'Tira da Barreira primeiro e o resto da Vida. Se o golpe atravessa barreiras, use “Tirar” na Vida.'}
+          ? [cut.onShield > 0 && `Barreira −${fmtN(cut.onShield)}`, cut.vida > 0 && `Vida −${fmtN(cut.vida)}`, cut.lost > 0 && `${fmtN(cut.lost)} perdidos no limite`].filter(Boolean).join(' · ')
+          : limit > 0 ? `Cada player tira no máximo ${fmtN(limit)} de Vida por rodada. O que passar é perdido.`
+            : 'Tira da Barreira primeiro e o resto da Vida. Se o golpe atravessa barreiras, use “Tirar” na Vida.'}
+        {capped && used > 0 && <> · Já tirou {fmtN(used)} de {fmtN(limit)} nesta rodada <button type="button" className="btn small" onClick={() => onReset(who)}>Zerar conta</button></>}
       </small>
     </div>
   )
@@ -383,16 +411,30 @@ function Combate({ profile }) {
   }
 
   // dano normal: Barreira primeiro, depois Vida (as duas mudam juntas no servidor)
-  const damage = async (c, n) => {
-    const { data, error } = await supabase.rpc('master_damage', { p_char: c.id, p_amount: n })
+  // `who`: player que bateu em um boss com limite por rodada; o que passar do limite é perdido
+  const damage = async (c, n, { who = '', pierce = false } = {}) => {
+    const round = stRef.current.round
+    const entry = stRef.current.entries.find((e) => e.character_id === c.id)
+    const shield = effectiveBars(c.bars, fx.filter((x) => x.character_id === c.id)).barreira.cur
+    const hit = limitHit({ limit: who ? lifeLimit(c) : 0, used: hitsIn(entry, round)[who], shield, amount: n, pierce })
+    const go = hit.onShield + hit.vida
+    const by = who ? ` de ${charName(all.find((x) => x.id === who))}` : ''
+    const lost = hit.lost > 0 ? `, ${fmtN(hit.lost)} perdidos no limite` : ''
+    const note = (parts) => setLog((l) => [{ id: uid(), text: `${charName(c)}: ${parts.join(' e ') || 'nada'} (dano ${fmtN(n)}${by}${lost})` }, ...l].slice(0, 6))
+    if (!go) { note([]); return true }
+    const { data, error } = pierce
+      ? await supabase.rpc('master_bar', { p_char: c.id, p_key: 'vida', p_delta: -go })
+      : await supabase.rpc('master_damage', { p_char: c.id, p_amount: go })
     if (error) {
       setErr(/master_damage/.test(error.message) ? 'Rode de novo o arquivo sql/migracao-barreira.sql no Supabase para usar o botão de dano.' : error.message)
-      return
+      return false
     }
     setErr('')
-    setAll((l) => l.map((x) => (x.id === c.id ? { ...x, bars: data.bars } : x)))
-    const parts = [data.barreira > 0 && `−${fmtN(data.barreira)} Barreira`, data.vida > 0 && `−${fmtN(data.vida)} Vida`].filter(Boolean)
-    setLog((l) => [{ id: uid(), text: `${charName(c)}: ${parts.join(' e ')} (dano ${fmtN(n)})` }, ...l].slice(0, 6))
+    const res = pierce ? { bars: data, barreira: 0, vida: go } : data
+    setAll((l) => l.map((x) => (x.id === c.id ? { ...x, bars: res.bars } : x)))
+    if (who && res.vida > 0) change((s) => addHit(s, c.id, round, who, res.vida))
+    note([res.barreira > 0 && `−${fmtN(res.barreira)} Barreira`, res.vida > 0 && `−${fmtN(res.vida)} Vida`].filter(Boolean))
+    return true
   }
 
   const ids = (st?.entries || []).map((e) => e.character_id).sort().join()
@@ -407,6 +449,10 @@ function Combate({ profile }) {
   if (!st) return <p className="muted">Carregando…</p>
   const byId = new Map(all.map((c) => [c.id, c]))
   const inCombat = new Set(st.entries.map((e) => e.character_id))
+  // quem pode ter batido: os players que estão na luta (ou todos, se nenhum foi adicionado)
+  const players = all.filter((c) => !c.is_npc)
+  const fighters = players.some((c) => inCombat.has(c.id)) ? players.filter((c) => inCombat.has(c.id)) : players
+  const turnId = st.entries[st.turn]?.character_id || ''
   const options = all
     .filter((c) => !inCombat.has(c.id) && (who === 'todos' || (who === 'players' ? !c.is_npc : npcType(c) === who)))
     .sort((a, b) => charName(a).localeCompare(charName(b), 'pt-BR'))
@@ -474,7 +520,8 @@ function Combate({ profile }) {
               <a className="btn small" href={'#/ficha/' + c.id}>Abrir</a>
               <button className="btn small" aria-label="Remover do combate" onClick={() => change((s) => drop(s, e.character_id, order))}>✕</button>
             </div>
-            <DamageRow shield={effectiveBars(c.bars, fx.filter((x) => x.character_id === c.id)).barreira.cur} onDamage={(n) => damage(c, n)} />
+            <DamageRow shield={effectiveBars(c.bars, fx.filter((x) => x.character_id === c.id)).barreira.cur} onDamage={(n, how) => damage(c, n, how)}
+              limit={lifeLimit(c)} players={fighters} turnId={turnId} hits={hitsIn(e, st.round)} onReset={(id) => change((s) => addHit(s, c.id, s.round, id, -Infinity))} />
             <div className="combat-bars">
               {BARS.map((b) => (
                 <div key={b.key} className={`cbar tone-${b.tone}`}>
