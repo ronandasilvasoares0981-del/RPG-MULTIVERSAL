@@ -49,13 +49,11 @@ begin
 
   txt := replace(E'FORÇA AGORA • nível ' || floor(lv)
     || E'\nGolpe • 1d' || dado || '+' || soma || ' • média ' || to_char(soma + dado / 2, 'FM999,999,999,999,990')
-    || E'\nVida dela na forma humana • ' || to_char(floor(lv) * 1000 + floor(vida) + floor(mag / 10), 'FM999,999,999,999,990')
     || E'\n\nDE ONDE VEM\n• Nível: o dado é o nível ×300.'
     || E'\n• Vida máxima: +1 por ponto (+' || to_char(floor(vida), 'FM999,999,999,999,990') || ').'
     || E'\n• Magículas máximas: +1 a cada 50 (+' || to_char(floor(mag / 50), 'FM999,999,999,999,990') || ').'
     || E'\n• Inteligência e Mental: +5 por ponto (+' || to_char(floor(mente) * 5, 'FM999,999,999,999,990') || ').'
     || E'\n• A soma do bônus é arredondada para baixo em centenas.'
-    || E'\n• Vida dela: nível ×1.000 + a Vida máxima + um décimo das Magículas máximas.'
     || E'\n• Sobe e desce sozinho com a ficha.', ',', '.');
 
   new.data := jsonb_set(new.data, '{items}', (select jsonb_agg(case when i->>'id' = w.id::text then
