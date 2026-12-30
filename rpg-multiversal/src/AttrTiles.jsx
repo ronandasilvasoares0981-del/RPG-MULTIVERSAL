@@ -1,6 +1,7 @@
 import { attrBonus } from './bars'
 import { attrExpr } from './dice'
 import { ATTR_GROUPS, fmtQty } from './lib'
+import StatSum from './StatSum'
 import { NumInput } from './ui'
 
 /**
@@ -15,6 +16,7 @@ export default function AttrTiles({ ctx }) {
   const setTotal = (k, v) => setCol('data', (cur) => ({ ...cur, totals: { ...(cur.totals || {}), [k]: v } }))
   const bonus = attrBonus(effects)
   return (
+    <>
     <div className="attr-tiles">
       {ATTR_GROUPS.map((g) => (
         <div key={g.title} className="attr-tile">
@@ -41,5 +43,7 @@ export default function AttrTiles({ ctx }) {
         </div>
       ))}
     </div>
+    <StatSum key={char.id} char={char} effects={effects} />
+    </>
   )
 }
