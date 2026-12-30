@@ -465,6 +465,19 @@ label.check { display: flex; gap: 8px; align-items: center; padding: 6px 0; }
 .bonus-up { color: #9af0c8; } .bonus-down { color: #ffb0b8; }
 .sub-title { margin: 10px 0 0; }
 
+/* soma automática: escolhe os status e o total aparece embaixo */
+.stat-sum { display: grid; gap: 8px; margin-top: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); }
+.stat-sum h4 { margin: 0; }
+.stat-sum-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.stat-sum-pick button { padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: rgba(0, 0, 0, 0.28); color: var(--muted); font: inherit; font-size: 0.82rem; cursor: pointer; }
+.stat-sum-pick button.on { border-color: var(--gold); color: var(--gold); background: rgba(217, 164, 65, 0.12); font-weight: 700; }
+.stat-sum-box { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: rgba(0, 0, 0, 0.28); }
+.stat-sum-box p { margin: 0; color: var(--muted); font-size: 0.85rem; }
+.stat-sum-box > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
+.stat-sum-box strong { color: var(--gold); overflow-wrap: anywhere; }
+.stat-sum-box small { font-size: 0.78rem; }
+.stat-sum-total { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 1.1rem; font-weight: 700; }
+
 /* ---------- Visão geral: prévia do cartão ---------- */
 .idmini { display: flex; flex-direction: column; gap: 10px; padding: 0 0 12px; border: 1px solid var(--line); border-radius: 12px; background: #0d0810; cursor: pointer; overflow: hidden; }
 .idmini:hover, .idmini:focus-visible { border-color: var(--gold); outline: none; }
